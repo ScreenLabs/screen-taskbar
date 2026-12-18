@@ -190,3 +190,150 @@ h4:not(:first-child) {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+
+#media-view {
+  padding: 2px 6px 0;
+}
+
+#media-view .media-empty {
+  display: none;
+}
+
+#media-view.is-empty .media-empty {
+  display: block;
+}
+
+#media-view.is-empty .media-main,
+#media-view.is-empty .media-progress,
+#media-view.is-empty .media-controls {
+  display: none;
+}
+
+.media-main {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+
+.art-box {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 96px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.35);
+}
+
+#art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.media-info {
+  min-width: 0;
+}
+
+#m-title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+#m-artist {
+  margin-top: 3px;
+  overflow: hidden;
+  opacity: 0.85;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#m-album,
+#m-app {
+  margin-top: 2px;
+  overflow: hidden;
+  font-size: 11px;
+  opacity: 0.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.media-progress {
+  margin-top: 14px;
+}
+
+.track {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+#m-fill {
+  width: 0;
+  height: 100%;
+  background: #e8ecf5;
+}
+
+.times {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.55;
+}
+
+.media-controls {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  justify-content: center;
+  margin: 10px 0 4px;
+}
+
+.ctl {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.ctl:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.ctl.main {
+  width: 42px;
+  height: 42px;
+  background: #e8ecf5;
+  color: #202128;
+}
+
+.ctl.main:hover {
+  background: #ffffff;
+}
+
+#media-view .icon-pause,
+#media-view.playing .icon-play {
+  display: none;
+}
+
+#media-view.playing .icon-pause {
+  display: block;
+}

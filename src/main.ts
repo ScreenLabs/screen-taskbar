@@ -34,7 +34,7 @@ const demo = import.meta.env.DEV && new URLSearchParams(location.search).has("de
 
 let chips: Chip[] = [];
 
-function togglePanel(kind: "orca" | "system", anchor: HTMLElement) {
+function togglePanel(kind: "orca" | "system" | "media", anchor: HTMLElement) {
   invoke("toggle_panel", { kind, anchorX: anchor.getBoundingClientRect().left });
 }
 
@@ -76,6 +76,8 @@ async function start() {
     renderMedia(mediaEl, e.payload);
     fit();
   });
+  for (const target of [mediaEl.querySelector(".note")!, document.getElementById("media-title")!])
+    target.addEventListener("click", () => togglePanel("media", mediaEl));
   mediaEl.querySelectorAll<HTMLButtonElement>(".media-btn").forEach((button) =>
     button.addEventListener("click", () => invoke("media_control", { action: button.dataset.action })),
   );

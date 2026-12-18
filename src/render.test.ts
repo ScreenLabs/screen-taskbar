@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Chip, ChipState, OVERDUE_MS, ago, formatMemory, indicator, panelSections, rowTime, truncate } from "./render";
+import { Chip, ChipState, OVERDUE_MS, ago, formatClock, formatMemory, indicator, panelSections, rowTime, truncate } from "./render";
 
 function chip(state: ChipState, updatedAtMs: number, id = `${state}-${updatedAtMs}`): Chip {
   return {
@@ -78,5 +78,13 @@ describe("formatMemory", () => {
   it("uses MB below a gigabyte and pt-BR GB above", () => {
     expect(formatMemory(512)).toBe("512 MB");
     expect(formatMemory(1843)).toBe("1,8 GB");
+  });
+});
+
+describe("formatClock", () => {
+  it("shows m:ss and h:mm:ss", () => {
+    expect(formatClock(185_000)).toBe("3:05");
+    expect(formatClock(3_725_000)).toBe("1:02:05");
+    expect(formatClock(0)).toBe("0:00");
   });
 });

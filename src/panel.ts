@@ -1,9 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Chip, OVERDUE_MS, ProcRow, TopProcesses, formatMemory, panelSections, rowTime } from "./render";
+import { Chip, MediaDetails, OVERDUE_MS, ProcRow, TopProcesses, formatClock, formatMemory, panelSections, rowTime } from "./render";
 
-type PanelKind = "orca" | "system";
+type PanelKind = "orca" | "system" | "media";
 type ReplyMode = "reply" | "hint" | "none";
 
 interface Row {
@@ -26,6 +26,10 @@ interface Snapshot {
 const card = document.getElementById("card")!;
 const orcaView = document.getElementById("orca-view")!;
 const systemView = document.getElementById("system-view")!;
+const mediaView = document.getElementById("media-view")!;
+const art = document.getElementById("art") as HTMLImageElement;
+let artKey = "";
+let mediaShape = "";
 const rows = new Map<string, Row>();
 let kind: PanelKind | null = null;
 let chips: Chip[] = [];
@@ -208,17 +212,65 @@ function renderSystem(top: TopProcesses | null) {
   reportHeight();
 }
 
+function setLine(id: string, text: string) {
+  const node = document.getElementById(id)!;
+  setText(node, text);
+  node.hidden = !text;
+}
+
+function renderMedia(details: MediaDetails | null) {
+  mediaView.classList.toggle("is-empty", details === null);
+  if (details) {
+    setLine("m-title", details.title);
+    setLine("m-artist", details.artist);
+    setLine("m-album", details.album && details.album !== details.title ? details.album : "");
+    setLine("m-app", details.app);
+    mediaView.classList.toggle("playing", details.playing);
+    const ratio = details.durationMs > 0 ? Math.min(details.positionMs / details.durationMs, 1) : 0;
+    (document.getElementById("m-fill") as HTMLElement).style.width = `${(ratio * 100).toFixed(2)}%`;
+    setText(document.getElementById("m-pos")!, formatClock(details.positionMs));
+    setText(document.getElementById("m-dur")!, details.durationMs > 0 ? formatClock(details.durationMs) : "");
+    mediaView.querySelector<HTMLElement>(".media-progress")!.hidden = details.durationMs === 0;
+    if (details.artKey !== artKey) {
+      artKey = details.artKey;
+      invoke<string | null>("media_art", { key: details.artKey }).then((data) => {
+        if (artKey !== details.artKey) return;
+        art.hidden = !data;
+        document.getElementById("art-placeholder")!.toggleAttribute("hidden", !!data);
+        if (data) art.src = data;
+        else art.removeAttribute("src");
+      });
+    }
+  }
+  const shape = details ? `${details.title}|${details.artist}|${details.album}|${details.durationMs > 0}` : "";
+  if (shape !== mediaShape) {
+    mediaShape = shape;
+    reportHeight();
+  }
+}
+
 function show(next: PanelKind) {
   kind = next;
   orcaView.hidden = kind !== "orca";
   systemView.hidden = kind !== "system";
+  mediaView.hidden = kind !== "media";
   if (kind === "orca") renderOrca();
-  else renderSystem(null);
+  else if (kind === "system") renderSystem(null);
+  else {
+    mediaShape = "-";
+    renderMedia(null);
+  }
 }
 
 async function start() {
   const snapshot = await invoke<Snapshot>("snapshot");
   chips = snapshot.chips;
+  await listen<MediaDetails | null>("media-details", (event) => {
+    if (kind === "media") renderMedia(event.payload);
+  });
+  mediaView.querySelectorAll<HTMLButtonElement>(".ctl").forEach((button) =>
+    button.addEventListener("click", () => invoke("media_control", { action: button.dataset.action })),
+  );
   await listen<TopProcesses>("processes", (event) => {
     if (kind === "system") renderSystem(event.payload);
   });

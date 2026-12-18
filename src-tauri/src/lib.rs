@@ -40,6 +40,7 @@ struct State {
     agents: Mutex<Vec<orca::Agent>>,
     panel: Mutex<panel::PanelRuntime>,
     settings: Mutex<Config>,
+    art: Mutex<media::ArtCache>,
 }
 
 fn settings(app: &AppHandle) -> Config {
@@ -130,7 +131,19 @@ fn start_media(app: &AppHandle) {
     std::thread::spawn(move || {
         let mut last: Option<media::MediaInfo> = None;
         loop {
-            let now = if settings(&handle).show.media { media::current() } else { None };
+            let shown = settings(&handle).show.media;
+            let now = if shown { media::current() } else { None };
+            let media_open = handle.state::<State>().panel.lock().unwrap().kind == Some(PanelKind::Media);
+            if media_open {
+                let details = if shown {
+                    let state = handle.state::<State>();
+                    let mut cache = state.art.lock().unwrap();
+                    media::details(&mut cache).map(|d| media::MediaDetails { art: None, ..d })
+                } else {
+                    None
+                };
+                let _ = handle.emit_to("panel", "media-details", details);
+            }
             if now != last {
                 handle.state::<State>().snapshot.lock().unwrap().media = now.clone();
                 let _ = handle.emit("media", now.clone());
@@ -211,6 +224,14 @@ fn on_menu(app: &AppHandle, id: &str) {
     }
     app.state::<State>().snapshot.lock().unwrap().show = updated.show;
     let _ = app.emit("settings", updated.show);
+}
+
+#[tauri::command]
+fn media_art(state: tauri::State<State>, key: String) -> Option<String> {
+    match &*state.art.lock().unwrap() {
+        Some((cached, art)) if *cached == key => art.clone(),
+        _ => None,
+    }
 }
 
 #[tauri::command]
@@ -472,7 +493,7 @@ pub fn run() {
         })
         .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
         .manage(config.clone())
-        .invoke_handler(tauri::generate_handler![snapshot, open_orca, reply, toggle_panel, panel_height, hide_panel, media_control, show_menu, panel_kind])
+        .invoke_handler(tauri::generate_handler![snapshot, open_orca, reply, toggle_panel, panel_height, hide_panel, media_control, show_menu, panel_kind, media_art])
         .setup(move |app| {
             apply_autostart(app.handle(), config.autostart);
             start_pollers(app.handle(), config.clone());

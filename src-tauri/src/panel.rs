@@ -11,6 +11,7 @@ const REOPEN_GUARD_MS: i64 = 300;
 pub enum PanelKind {
     Orca,
     System,
+    Media,
 }
 
 #[derive(Debug, Default)]
