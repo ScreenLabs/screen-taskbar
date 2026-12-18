@@ -14,21 +14,38 @@ const screenEl = document.getElementById("screen")!;
 
 function demoChips(): Chip[] {
   const states: Chip["state"][] = ["waiting", "waiting", "waiting", "working", "working", "working", "working", "working", "done", "done"];
-  return states.map((state, i) => ({ id: `demo-${i}`, title: `Chat de exemplo ${i + 1}`, state, updatedAtMs: i }));
+  return states.map((state, i) => ({
+    id: `demo-${i}`,
+    title: `Chat de exemplo ${i + 1}`,
+    state,
+    updatedAtMs: Date.now() - i * 240_000,
+    kind: "chat",
+    repo: "meu-plugin",
+    workspace: "main",
+    lastMessage: "Mensagem de exemplo",
+    canReply: state === "waiting",
+  }));
 }
 
 const demo = import.meta.env.DEV && new URLSearchParams(location.search).has("demo");
 
+let chips: Chip[] = [];
+
 function fit() {
   applyFit(root);
+}
+
+function showChips(next: Chip[]) {
+  chips = next;
+  renderOrca(orcaEl, chips, Date.now());
+  fit();
 }
 
 async function start() {
   const snapshot = await invoke<Snapshot>("snapshot");
   if (snapshot.system) renderSystem(root, snapshot.system);
   renderScreen(screenEl, snapshot.screen);
-  renderOrca(orcaEl, demo ? demoChips() : snapshot.chips);
-  fit();
+  showChips(demo ? demoChips() : snapshot.chips);
 
   await listen<SystemStats>("system", (e) => renderSystem(root, e.payload));
   await listen<ScreenStatus>("screen", (e) => {
@@ -36,10 +53,8 @@ async function start() {
     fit();
   });
   if (!demo)
-    await listen<Chip[]>("orca", (e) => {
-      renderOrca(orcaEl, e.payload);
-      fit();
-    });
+    await listen<Chip[]>("orca", (e) => showChips(e.payload));
+  setInterval(() => showChips(chips), 30_000);
   orcaEl.addEventListener("click", () => invoke("open_orca"));
   window.addEventListener("resize", fit);
 }

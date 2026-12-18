@@ -9,16 +9,13 @@
   <body>
     <div id="widgets">
       <div id="orca" class="group" hidden>
-        <span id="pill" class="pill" hidden>
-          <span class="dot waiting"></span>
-          <span class="name"></span>
-          <span class="dim">· esperando você</span>
+        <span id="orca-pill" class="pill">
+          <span id="orca-waiting" class="part waiting" hidden><span class="dot waiting"></span><span class="text"></span></span>
+          <span id="orca-working" class="part" hidden><span class="lead">·</span><span class="text"></span></span>
+          <span id="orca-done" class="part" hidden><span class="lead">·</span><span class="text"></span></span>
         </span>
-        <span id="count-waiting" class="count" hidden><span class="dot waiting"></span><span class="num"></span></span>
-        <span id="count-working" class="count" hidden><span class="dot working"></span><span class="num"></span></span>
-        <span id="count-done" class="count" hidden><span class="dot done"></span><span class="num"></span></span>
-        <span class="sep"></span>
       </div>
+      <span class="sep"></span>
       <div id="screen" class="group">
         <img id="screen-icon" src="/screen-icon.png" width="16" height="16" alt="" />
         <span id="screen-online" class="num">—</span>

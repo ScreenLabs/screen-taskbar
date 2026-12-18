@@ -1,10 +1,17 @@
 export type ChipState = "waiting" | "working" | "done";
 
+export type AgentKind = "chat" | "terminal";
+
 export interface Chip {
   id: string;
   title: string;
   state: ChipState;
   updatedAtMs: number;
+  kind: AgentKind;
+  repo: string;
+  workspace: string;
+  lastMessage: string;
+  canReply: boolean;
 }
 
 export interface ScreenStatus {
@@ -18,20 +25,16 @@ export interface SystemStats {
   ramUsedGb: number;
 }
 
-export interface OrcaSummary {
-  pill: Chip | null;
+export const OVERDUE_MS = 600_000;
+
+export interface Indicator {
   waiting: number;
   working: number;
   done: number;
+  overdue: boolean;
 }
 
 const numberFormat = new Intl.NumberFormat("pt-BR");
-
-const stateLabel: Record<ChipState, string> = {
-  waiting: "esperando você",
-  working: "rodando",
-  done: "terminou",
-};
 
 export function formatOnline(n: number | null): string {
   return n === null ? "—" : numberFormat.format(n);
@@ -42,38 +45,53 @@ export function truncate(title: string, max = 18): string {
   return chars.length <= max ? title : chars.slice(0, max - 1).join("") + "…";
 }
 
-export function orcaSummary(chips: Chip[]): OrcaSummary {
-  const waiting = chips.filter((c) => c.state === "waiting").sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+export function indicator(chips: Chip[], nowMs: number): Indicator {
+  const waiting = chips.filter((c) => c.state === "waiting");
   return {
-    pill: waiting[0] ?? null,
-    waiting: Math.max(waiting.length - 1, 0),
+    waiting: waiting.length,
     working: chips.filter((c) => c.state === "working").length,
     done: chips.filter((c) => c.state === "done").length,
+    overdue: waiting.some((c) => nowMs - c.updatedAtMs >= OVERDUE_MS),
   };
+}
+
+export function ago(nowMs: number, atMs: number): string {
+  const minutes = Math.floor(Math.max(nowMs - atMs, 0) / 60_000);
+  if (minutes < 1) return "agora";
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h`;
 }
 
 function setText(el: Element, text: string) {
   if (el.textContent !== text) el.textContent = text;
 }
 
-function setCount(el: HTMLElement, n: number) {
-  el.hidden = n === 0;
-  setText(el.querySelector(".num")!, String(n));
+function setPart(root: HTMLElement, selector: string, count: number, text: string) {
+  const el = root.querySelector<HTMLElement>(selector)!;
+  el.hidden = count === 0;
+  setText(el.querySelector(".text")!, text);
 }
 
-export function renderOrca(root: HTMLElement, chips: Chip[]) {
-  const summary = orcaSummary(chips);
-  const pill = root.querySelector<HTMLElement>("#pill")!;
-  pill.hidden = summary.pill === null;
-  if (summary.pill) setText(pill.querySelector(".name")!, truncate(summary.pill.title));
-  const waitingEl = root.querySelector<HTMLElement>("#count-waiting")!;
-  waitingEl.dataset.rest = String(summary.waiting);
-  waitingEl.dataset.total = String(summary.waiting + (summary.pill ? 1 : 0));
-  setCount(waitingEl, summary.waiting);
-  setCount(root.querySelector("#count-working")!, summary.working);
-  setCount(root.querySelector("#count-done")!, summary.done);
+export function renderOrca(root: HTMLElement, chips: Chip[], nowMs: number) {
+  const ind = indicator(chips, nowMs);
+  setPart(root, "#orca-waiting", ind.waiting, `${ind.waiting} esperando você`);
+  setPart(root, "#orca-working", ind.working, `${ind.working} rodando`);
+  setPart(root, "#orca-done", ind.done, ind.done === 1 ? "1 terminou" : `${ind.done} terminaram`);
+  root.querySelector("#orca-waiting")!.classList.toggle("overdue", ind.overdue);
   root.hidden = chips.length === 0;
-  root.title = chips.map((c) => `${c.title} — ${stateLabel[c.state]}`).join("\n");
+  updateLeads(root);
+}
+
+function shown(el: Element): boolean {
+  return !(el as HTMLElement).hidden && !el.hasAttribute("data-dropped");
+}
+
+function updateLeads(orca: HTMLElement) {
+  const parts = Array.from(orca.querySelectorAll<HTMLElement>(".part")).filter(shown);
+  parts.forEach((part, i) => {
+    const lead = part.querySelector<HTMLElement>(".lead");
+    if (lead) lead.hidden = i === 0;
+  });
 }
 
 export function renderScreen(root: HTMLElement, status: ScreenStatus) {
@@ -88,22 +106,52 @@ export function renderSystem(root: HTMLElement, stats: SystemStats) {
   setText(root.querySelector("#ram")!, `${stats.ramUsedGb} GB`);
 }
 
-const dropOrder = ["#pill", "#online-word", "#ram-meter", "#cpu-meter"];
+const dropOrder = ["#orca-done", "#media-title", "#online-word", "#orca-working", "#media", "#ram-meter", "#cpu-meter"];
 
-function showWaitingTotal(root: HTMLElement, total: boolean) {
-  const waitingEl = root.querySelector<HTMLElement>("#count-waiting");
-  if (!waitingEl) return;
-  setCount(waitingEl, Number((total ? waitingEl.dataset.total : waitingEl.dataset.rest) ?? 0));
+function lastVisiblePart(el: HTMLElement): boolean {
+  const pill = el.closest("#orca-pill");
+  if (!pill || !el.classList.contains("part")) return false;
+  return Array.from(pill.querySelectorAll(".part")).filter(shown).length <= 1;
+}
+
+function tidySeparators(root: HTMLElement) {
+  let previous: Element | null = null;
+  for (const el of Array.from(root.children)) {
+    if (!el.classList.contains("sep")) {
+      if (shown(el)) previous = el;
+      continue;
+    }
+    el.removeAttribute("data-dropped");
+    const next = nextShown(el);
+    if (!previous || previous.classList.contains("sep") || !next || next.classList.contains("sep")) {
+      el.setAttribute("data-dropped", "");
+    } else {
+      previous = el;
+    }
+  }
+}
+
+function nextShown(el: Element): Element | null {
+  let next = el.nextElementSibling;
+  while (next && !shown(next)) next = next.nextElementSibling;
+  return next;
+}
+
+function overflowing(root: HTMLElement): boolean {
+  return root.scrollWidth > root.clientWidth;
 }
 
 export function applyFit(root: HTMLElement) {
-  root.querySelectorAll<HTMLElement>("[data-dropped]").forEach((el) => {
-    el.removeAttribute("data-dropped");
-  });
-  showWaitingTotal(root, false);
+  root.querySelectorAll<HTMLElement>("[data-dropped]").forEach((el) => el.removeAttribute("data-dropped"));
+  const orca = root.querySelector<HTMLElement>("#orca");
+  tidySeparators(root);
   for (const selector of dropOrder) {
-    if (root.scrollWidth <= root.clientWidth) return;
-    root.querySelector<HTMLElement>(selector)?.setAttribute("data-dropped", "");
-    if (selector === "#pill") showWaitingTotal(root, true);
+    if (!overflowing(root)) break;
+    const el = root.querySelector<HTMLElement>(selector);
+    if (!el || !shown(el) || lastVisiblePart(el)) continue;
+    el.setAttribute("data-dropped", "");
+    if (orca) updateLeads(orca);
+    tidySeparators(root);
   }
+  if (orca) updateLeads(orca);
 }

@@ -40,20 +40,33 @@ body {
   display: flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 8px;
+  padding: 3px 9px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.08);
-  font-size: 11px;
 }
 
 #orca:hover .pill {
   background: rgba(255, 255, 255, 0.14);
 }
 
-.count {
+.part {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
+}
+
+.part.waiting {
+  color: #ffb02e;
+  font-weight: 600;
+}
+
+.part.overdue {
+  color: #ff5d5d;
+}
+
+.part.overdue .dot {
+  background: #ff5d5d;
+  animation: none;
 }
 
 .dot {
