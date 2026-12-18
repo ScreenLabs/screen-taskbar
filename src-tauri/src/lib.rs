@@ -19,6 +19,7 @@ use system::SystemStats;
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_notification::NotificationExt;
+use tauri_plugin_updater::UpdaterExt;
 
 const MARGIN: u32 = 12;
 const TOP_PROCESSES: usize = 5;
@@ -96,6 +97,26 @@ fn hide_panel_window(app: &AppHandle) {
 #[tauri::command]
 async fn media_control(action: media::MediaAction) -> bool {
     tauri::async_runtime::spawn_blocking(move || media::control(action)).await.unwrap_or(false)
+}
+
+const UPDATE_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+
+fn start_updater(app: &AppHandle) {
+    if cfg!(debug_assertions) {
+        return;
+    }
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            if let Ok(updater) = handle.updater()
+                && let Ok(Some(update)) = updater.check().await
+                && update.download_and_install(|_, _| {}, || {}).await.is_ok()
+            {
+                handle.restart();
+            }
+            tokio::time::sleep(UPDATE_EVERY).await;
+        }
+    });
 }
 
 fn start_media(app: &AppHandle) {
@@ -421,6 +442,7 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(State {
             settings: Mutex::new(config.clone()),
             snapshot: Mutex::new(Snapshot { show: config.show, ..Default::default() }),
@@ -433,6 +455,7 @@ pub fn run() {
             apply_autostart(app.handle(), config.autostart);
             start_pollers(app.handle(), config.clone());
             start_media(app.handle());
+            start_updater(app.handle());
             if let Some(window) = app.get_webview_window("bar") {
                 start_placement(window);
             }
