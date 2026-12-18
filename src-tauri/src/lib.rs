@@ -17,6 +17,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use system::SystemStats;
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+use tauri_plugin_notification::NotificationExt;
 
 const MARGIN: u32 = 12;
 
@@ -186,6 +187,16 @@ async fn reply(id: String, text: String, config: tauri::State<'_, Config>) -> Re
     orca::send_reply(&cli, &id, text).await
 }
 
+fn notify(app: &AppHandle, notices: Vec<orca::Notice>) {
+    for notice in notices {
+        let mut builder = app.notification().builder().title(notice.title);
+        if !notice.body.is_empty() {
+            builder = builder.body(notice.body);
+        }
+        let _ = builder.show();
+    }
+}
+
 fn start_pollers(app: &AppHandle, config: Config) {
     let handle = app.clone();
     let interval = Duration::from_secs(config.system_poll_secs.max(1));
@@ -225,9 +236,15 @@ fn start_pollers(app: &AppHandle, config: Config) {
     let cli = orca::resolve_cli(config.orca_cli.as_deref());
     let interval = Duration::from_secs(config.orca_poll_secs.max(1));
     tauri::async_runtime::spawn(async move {
+        let mut previous: Option<Vec<orca::Agent>> = None;
         loop {
             let agents = match orca::fetch_agents_json(&cli).await {
-                Ok(json) => orca::parse_agents(&json),
+                Ok(json) => {
+                    let agents = orca::parse_agents(&json);
+                    notify(&handle, orca::transitions(previous.as_deref(), &agents));
+                    previous = Some(agents.clone());
+                    agents
+                }
                 Err(_) => Vec::new(),
             };
             *handle.state::<State>().agents.lock().unwrap() = agents;
@@ -281,6 +298,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
+        .plugin(tauri_plugin_notification::init())
         .manage(State::default())
         .manage(config.clone())
         .invoke_handler(tauri::generate_handler![snapshot, open_orca, reply, toggle_panel, panel_height, hide_panel])
