@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body{margin:0;font-family:var(--font-sans,system-ui);color:var(--foreground,#171717);background:var(--background,#fff)}
+  h3{margin:0 0 6px;font-size:15px}
+  p.note{margin:8px 0 22px;font-size:13px;color:var(--muted-foreground,#666);line-height:1.45}
+  .frame{padding:16px;border-radius:var(--radius,10px);background:#16171c;overflow-x:auto}
+  .desk{position:relative;width:760px;font-family:"Segoe UI Variable","Segoe UI",sans-serif;color:#e8ecf5;font-size:12px}
+  .tb{position:relative;height:48px;background:linear-gradient(90deg,#241a26,#2a1c22 60%,#1d1a24)}
+  .w{position:absolute;left:12px;top:0;height:48px;display:flex;align-items:center;gap:12px}
+  .start{position:absolute;left:640px;top:12px;width:24px;height:24px;border-radius:4px;background:linear-gradient(135deg,#4cc2ff,#0078d4)}
+  .num{font-weight:600}.dim{opacity:.6}
+  .sep{width:1px;height:20px;background:rgba(255,255,255,.14)}
+  .meter{display:flex;flex-direction:column;line-height:1.15;font-size:11px}.meter .num{font-size:12px}
+  .icon{width:16px;height:16px;border-radius:3px;background:linear-gradient(135deg,#ffcf4a,#e2500a)}
+  .orca{display:flex;align-items:center;gap:8px;padding:5px 10px;border-radius:6px;background:rgba(255,255,255,.06)}
+  .orca.hover{background:rgba(255,255,255,.12)}
+  .tag{display:flex;align-items:center;gap:5px}
+  .dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
+  .ask{background:#ffb02e}.run{background:#4ea1ff}.ok{background:#3ccf7a}
+  .alert{color:#ffcf7a;font-weight:600}
+  .stack{display:flex;flex-direction:column;line-height:1.2}
+  .stack .top{font-weight:600}
+  .stack .bot{font-size:11px;opacity:.65}
+  .panel{position:relative;margin:0 0 8px 12px;width:380px;padding:16px;border-radius:12px;background:#202128;border:1px solid rgba(255,255,255,.1);box-shadow:0 12px 32px rgba(0,0,0,.45)}
+  .panel h4{margin:0 0 8px;font-size:11px;letter-spacing:.04em;text-transform:uppercase;opacity:.55;font-weight:600}
+  .panel h4:not(:first-child){margin-top:14px}
+  .row{display:flex;gap:10px;padding:8px 10px;border-radius:8px}
+  .row:hover,.row.hl{background:rgba(255,255,255,.07)}
+  .row .dot{margin-top:5px}
+  .row .body{flex:1;min-width:0}
+  .row .title{display:flex;justify-content:space-between;gap:8px;font-weight:600;font-size:12px}
+  .row .title span:last-child{font-weight:400;opacity:.5;font-size:11px}
+  .row .meta{font-size:11px;opacity:.5;margin-top:1px}
+  .row .msg{font-size:12px;opacity:.85;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .foot{margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08);font-size:11px;opacity:.6}
+</style>
+</head>
+<body>
+
+<h3>Indicador A: palavras em vez de bolinhas</h3>
+<div class="frame"><div class="desk"><div class="tb"><div class="w">
+  <div class="orca">
+    <span class="tag"><span class="dot ask"></span><span class="alert">1 esperando você</span></span>
+    <span class="dim">·</span>
+    <span class="tag">7 rodando</span>
+  </div>
+  <span class="sep"></span>
+  <span class="icon"></span><span class="num">305</span><span class="dim">online</span>
+  <span class="sep"></span>
+  <div class="meter"><span class="dim">CPU</span><span class="num">46%</span></div>
+  <div class="meter"><span class="dim">RAM</span><span class="num">27 GB</span></div>
+</div><div class="start"></div></div></div></div>
+<p class="note">Diz o que é sem precisar decorar cor. Quando ninguém espera você, fica só “7 rodando”.</p>
+
+<h3>Indicador B: o chat mais importante em destaque</h3>
+<div class="frame"><div class="desk"><div class="tb"><div class="w">
+  <div class="orca">
+    <span class="dot ask"></span>
+    <div class="stack"><span class="top">Loja nova precisa de você</span><span class="bot">+ 7 rodando, 2 terminaram</span></div>
+  </div>
+  <span class="sep"></span>
+  <span class="icon"></span><span class="num">305</span><span class="dim">online</span>
+  <span class="sep"></span>
+  <div class="meter"><span class="dim">CPU</span><span class="num">46%</span></div>
+  <div class="meter"><span class="dim">RAM</span><span class="num">27 GB</span></div>
+</div><div class="start"></div></div></div></div>
+<p class="note">Duas linhas, como o clima do Windows fazia. Em cima o que importa agora; embaixo o resumo.</p>
+
+<h3>Clicando: painel com o que está acontecendo</h3>
+<div class="frame"><div class="desk">
+  <div class="panel">
+    <h4>Esperando você</h4>
+    <div class="row hl"><span class="dot ask"></span><div class="body">
+      <div class="title"><span>Loja nova</span><span>agora</span></div>
+      <div class="meta">meu-plugin · feat/loja</div>
+      <div class="msg">Qual dos dois layouts da loja você prefere, A ou B?</div>
+    </div></div>
+    <h4>Rodando</h4>
+    <div class="row"><span class="dot run"></span><div class="body">
+      <div class="title"><span>Ranking semanal</span><span>2 min</span></div>
+      <div class="meta">meu-plugin · feat/loja</div>
+      <div class="msg">Compilando e subindo a jar no teste…</div>
+    </div></div>
+    <div class="row"><span class="dot run"></span><div class="body">
+      <div class="title"><span>Bug do login</span><span>5 min</span></div>
+      <div class="meta">meu-plugin · feat/loja</div>
+      <div class="msg">Corrigindo o login que caía no primeiro acesso</div>
+    </div></div>
+    <h4>Terminou</h4>
+    <div class="row"><span class="dot ok"></span><div class="body">
+      <div class="title"><span>Screen Taskbar</span><span>12 min</span></div>
+      <div class="meta">screen-taskbar · main</div>
+      <div class="msg">Repo publicado e tudo na main.</div>
+    </div></div>
+    <div class="foot">Clique num chat para abrir o Orca</div>
+  </div>
+  <div class="tb"><div class="w">
+    <div class="orca hover">
+      <span class="tag"><span class="dot ask"></span><span class="alert">1 esperando você</span></span>
+      <span class="dim">·</span>
+      <span class="tag">7 rodando</span>
+    </div>
+    <span class="sep"></span>
+    <span class="icon"></span><span class="num">305</span><span class="dim">online</span>
+  </div><div class="start"></div></div>
+</div></div>
+<p class="note">Abre colado na taskbar, igual ao calendário do Windows. Cada chat mostra o nome, o repo, há quanto tempo e a última coisa que ele disse. Fecha ao clicar fora.</p>
+
+</body>
+</html>

@@ -12,7 +12,7 @@ Success: it lives inside the taskbar's empty left area all day, never takes scre
 
 - Revised 2026-12-18 after the owner saw the first strip running: no extra bar. The widgets sit **inside** the native taskbar, in its empty left area (mockup A: `assets/2026-12-18-in-taskbar-mockup.html`), on the primary monitor.
 - Order, left to right: Orca (the waiting chat as a named chip, then counts per state as dots + numbers), Screen icon + online count + "online", CPU, RAM (label above value, two lines).
-- Clicking the Orca group brings Orca to front; hovering it lists the chat names.
+- Clicking the Orca group brings Orca to front; hovering it lists the chat names. (Superseded by v2 below.)
 - No screen space is reserved: maximized windows are unaffected.
 - Starts with Windows.
 - Open source on GitHub under the `ScreenLabs` org, MIT license; built for the owner and the Screen crowd.
@@ -21,14 +21,14 @@ Success: it lives inside the taskbar's empty left area all day, never takes scre
 
 - Replacing the Windows taskbar (app buttons, tray, start menu, clock stay native).
 - Multi-monitor support (primary monitor only for v1).
-- A polished installer, auto-update, or a settings UI. Config is a small file.
-- Sound or Windows toast notifications.
-- Other widgets (weather, stocks, media) for now. The owner turns off the native Widgets (weather) button himself (Settings › Personalização › Barra de tarefas › Widgets); Windows blocks changing it from the registry.
+- Code signing the exe (SmartScreen will warn on first install; a certificate costs money).
+- Other widgets (weather, stocks). The owner turns off the native Widgets (weather) button himself (Settings › Personalização › Barra de tarefas › Widgets); Windows blocks changing it from the registry.
 
 ## Anti-goals
 
 - Heavy runtime: if the bar showing RAM uses 150 MB of RAM, it failed. This is why Electron and Compose Desktop are out. Owner accepted Tauri's realistic 50–100 MB total (WebView2 processes included); stay inside that: no blur/backdrop-filter, no constant repaints, update only changed DOM nodes.
-- Covering the taskbar's own icons, or fighting the native taskbar (flicker, z-order glitches). When the centered icons grow left, the widgets shrink or drop parts instead of overlapping.\n- Showing over a fullscreen game or presentation.
+- Covering the taskbar's own icons, or fighting the native taskbar (flicker, z-order glitches). When the centered icons grow left, the widgets shrink or drop parts instead of overlapping.
+- Showing over a fullscreen game or presentation.
 - Requiring the Orca user to configure hooks or tokens to see their chats.
 - Breaking for staff who don't use Orca: the Orca side just stays empty.
 
@@ -97,3 +97,71 @@ The owner picked 1.
 - Chip overflow when there are many chats (truncate titles, then collapse into "+N").
 - How the Orca CLI is spawned without flashing a console window.
 - Build and release for GitHub (a zipped exe or Tauri's default bundle is fine).
+
+## v2 — panel, replies, notifications, media, settings, updates
+
+Revised 2026-12-18. The owner found the colored dots unintuitive ("muito pouco intuitivo os circulinhos") and asked for something clickable that shows what each chat is doing, then picked these extras. Mockup: `assets/2026-12-18-orca-panel-mockup.html` (indicator A and the panel). Where v2 and the sections above disagree, v2 wins.
+
+### Bar, left to right
+
+```
+[● 1 esperando você · 7 rodando · 2 terminaram] │ [S] 299 online │ CPU  RAM │ ♪ Título — Artista ⏮ ⏯ ⏭      [⊞ ...]
+                                                                     19%  30 GB
+```
+
+- **Orca indicator (owner picked A, words):** one pill. Parts with a zero count are left out. The waiting part is amber with the blinking dot; the rest is normal text. With nothing waiting it reads `7 rodando · 2 terminaram`. No agents at all: the group is hidden.
+- **Waiting too long:** when the oldest waiting chat has waited 10 minutes or more, the waiting part turns red (`#ff5d5d`) instead of amber. Waiting time = now − that agent's `updatedAt`.
+- **Media:** a note glyph, `Título — Artista` truncated to 180 px, then previous / play-pause / next buttons. Hidden when Windows reports no media session.
+- **Drop order when space is short:** `· N terminaram`, the media title (buttons stay), the word "online", `· N rodando`, the whole media group, RAM, CPU. The waiting part never drops. A separator next to a dropped group drops with it.
+
+### Orca panel (click on the indicator)
+
+- A second window `panel`, opened above the taskbar with its left edge at the indicator's left edge, 380 px wide, height fits content up to 60% of the work area then scrolls. Dark card like the Windows calendar flyout. It takes focus (it has a text field) and closes on blur, Esc, or a second click on the indicator.
+- Sections in order: **Esperando você**, **Rodando**, **Terminou** (done within the last 30 min, as today). Empty sections are left out. Within a section, newest `updatedAt` first.
+- Each row: state dot, title (empty becomes "Sem título"), right-aligned time ("agora" under 1 min, "N min", "N h"; waiting rows say "esperando há N min", red at 10 min or more), then `repo · workspace` muted, then `lastAssistantMessage` clamped to two lines. Orca already caps that message at 200 chars.
+- **Replying (kind `chat`, state `waiting` only):** the row has a text field "Responder…". Enter runs `orca agent send <orcaSessionId> <text> --json` (no `--now`). While sending the field is disabled; on success it shows "Enviado" and clears; on failure it shows the error in red under the field and keeps the text. Never retry automatically.
+- Terminal agents cannot be messaged by `agent send` (Orca refuses them), and a `blocked` agent is usually stuck on a permission prompt that a queued message would not answer. Both show "Responda no Orca" instead of the field. (Builder's call.)
+- Clicking a row anywhere outside the text field brings Orca to front (same as v1; Orca cannot open a specific chat).
+- Opening the panel marks every visible done chat as seen (replaces v1's mark-on-click).
+
+### Notifications
+
+- Windows toasts via the Tauri notification plugin.
+- A chat entering waiting/blocked: title `<Título> precisa de você`, body its `lastAssistantMessage` cut to 120 chars.
+- A chat entering done: title `<Título> terminou`, no body.
+- Only on a state transition seen between two polls. The first poll after the app starts never notifies (no flood on boot). One toast per agent per transition.
+- Can be switched off in settings. Clicking a toast does nothing special for now.
+- Toasts ride on the Orca poll: with the Orca group hidden there is no polling and so no toasts. If Orca's own notifications turn out to duplicate these, the owner switches ours off in the menu. (Builder's call.)
+
+### System panel (click on CPU or RAM)
+
+- Same flyout style, anchored at the CPU/RAM group. Two short lists: top 5 by CPU %, top 5 by memory, processes grouped by executable name and summed (all `chrome.exe` together), with the summed process count when more than one ("Chrome (23)").
+- Refreshes every 2 s, and process sampling only runs while the panel is open.
+
+### Settings (right-click on the bar)
+
+- Right-click opens our own native menu instead of the WebView2 one: checkable items **Orca**, **Screen**, **CPU e RAM**, **Música**, **Notificações**, **Iniciar com o Windows**, a separator, **Sair**.
+- Saved in `config.toml` under `[show]` plus `notifications` and `autostart` flags. Defaults: everything on.
+- A hidden group also stops its polling (no Orca CLI calls when Orca is off).
+
+### Auto-update and releases
+
+- Tauri updater plugin against GitHub Releases of `ScreenLabs/screen-taskbar` (`latest.json`). Checks on start and every 6 h. When an update exists it downloads, installs in passive mode and restarts itself.
+- Releases are built by a GitHub Actions workflow on a `v*` tag: NSIS installer, updater signature, `latest.json`.
+- The updater public key goes in `tauri.conf.json` (public by design). The private key and its password exist only as GitHub Actions secrets and on no disk in the repo. Nothing secret is ever committed.
+- The builder generates the key pair (`tauri signer generate`), sets the two repo secrets with `gh secret set` after the owner OKs that step, and keeps a backup of the private key outside the repo (in the owner's user folder), telling him to also save it in a safe place: losing it means every install stops updating and has to be reinstalled by hand. (Builder's call.)
+- v1 installs (0.1.0) have no updater; they reinstall once by hand.
+- On every start the autostart entry is rewritten to the current exe path, so an install to a new folder keeps starting with Windows.
+
+### v2 non-goals
+
+- Extras on the Screen side (down alert, daily chart, copy IP, online per mode): offered, the owner did not pick them.
+- Replying to terminal agents, opening a specific chat, approving permission prompts from the panel.
+- Album art.
+
+### v2 left to the builder
+
+- Media API: `GlobalSystemMediaTransportControlsSessionManager` (windows crate `Media_Control`) is the expected route; event subscription or a 1 s poll, either is fine.
+- How the panel window is positioned and shown without stealing focus from the bar's non-activating window, and how blur-to-close is detected.
+- Grouping key and display name for processes (file description vs exe name).
+- Updater check interval details, error handling when offline (silent).
