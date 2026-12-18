@@ -42,7 +42,7 @@ package.json, vite.config.ts, tsconfig.json, index.html
 src/main.ts            event wiring, initial snapshot
 src/render.ts          DOM rendering + formatOnline/truncate/overflow
 src/styles.css         strip look (mockup C)
-public/screen-logo.svg (+ png fallbacks from assets/)
+public/screen-icon.png (copy of assets/screen-icon.png)
 src-tauri/Cargo.toml, build.rs, tauri.conf.json, capabilities/default.json, icons/
 src-tauri/src/main.rs  calls screen_taskbar_lib::run()
 src-tauri/src/lib.rs   builder, state, pollers, commands
@@ -117,16 +117,19 @@ Expected: build succeeds, exe under `src-tauri/target/debug/`.
 - `pub fn encode_varint(value: i32) -> Vec<u8>`
 - `pub fn handshake_packet(host: &str, port: u16) -> Vec<u8>` (length-prefixed packet id 0, protocol 767, next state 1)
 - `pub fn parse_online(json: &str) -> Option<u32>` (`players.online`)
+- `pub fn parse_favicon(json: &str) -> Option<String>` (`favicon`, only if it starts with `data:image/png;base64,`)
 - `pub async fn resolve(host: &str) -> (String, u16)` (SRV `_minecraft._tcp.<host>` via `hickory-resolver`, else `(host, 25565)`)
-- `pub async fn ping_online(host: &str, timeout: Duration) -> anyhow::Result<u32>` (handshake + status request `[0x01, 0x00]`, read varint length, packet id, string length, JSON)
-- `#[derive(Clone, Serialize)] pub struct ScreenStatus { pub online: Option<u32>, pub stale: bool }` with `pub fn after_success(n: u32) -> Self` and `pub fn after_failure(&self) -> Self` (keeps `online`, sets `stale: true`).
+- `pub async fn ping_status(host: &str, timeout: Duration) -> anyhow::Result<(u32, Option<String>)>` (online, favicon) (handshake + status request `[0x01, 0x00]`, read varint length, packet id, string length, JSON)
+- `#[derive(Clone, Serialize)] pub struct ScreenStatus { pub online: Option<u32>, pub stale: bool, pub favicon: Option<String> }` with `pub fn after_success(&self, n: u32, favicon: Option<String>) -> Self` (new favicon if `Some`, else keeps the previous one) and `pub fn after_failure(&self) -> Self` (keeps `online` and `favicon`, sets `stale: true`).
 
 - [ ] **Step 1: Failing tests:**
   - `varint_known_values`: `0→[0x00]`, `300→[0xAC,0x02]`, `25565→[0xDD,0xC7,0x01]`, `-1→[0xFF,0xFF,0xFF,0xFF,0x0F]`.
   - `handshake_starts_with_length_and_id`: `handshake_packet("a",25565)[1] == 0x00` and `[0] as usize == len-1`.
   - `parse_online_reads_players`: `{"players":{"online":334,"max":2026}}` → `Some(334)`; `{"version":{}}` → `None`; `"x"` → `None`.
-  - `failure_keeps_last_value`: `after_success(334).after_failure() == {online: Some(334), stale: true}`; `ScreenStatus{online:None,stale:false}.after_failure().online == None`.
-  - `#[ignore] live_ping_redescreen`: `ping_online("redescreen.com", 5s)` → `Ok(n)` with `n > 0`.
+  - `parse_favicon_reads_data_url`: `{"favicon":"data:image/png;base64,AAAA"}` → `Some(..)`; `{"favicon":"http://x"}` and `{}` → `None`.
+  - `failure_keeps_last_value`: `ScreenStatus::default().after_success(334, Some(f)).after_failure()` → `online: Some(334), stale: true, favicon: Some(f)`; `ScreenStatus::default().after_failure().online == None`.
+  - `success_without_favicon_keeps_previous`: `after_success(1, Some(f)).after_success(2, None).favicon == Some(f)`.
+  - `#[ignore] live_ping_redescreen`: `ping_status("redescreen.com", 5s)` → `Ok((n, Some(_)))` with `n > 0`.
 - [ ] **Step 2:** `cargo test mcping` → FAIL.
 - [ ] **Step 3:** Implement.
 - [ ] **Step 4:** `cargo test mcping` PASS, then `cargo test mcping -- --ignored` PASS (prints a number near the Mango count).
@@ -218,13 +221,13 @@ Expected: build succeeds, exe under `src-tauri/target/debug/`.
 
 ### Task 8: Strip UI (mockup C)
 
-**Files:** `index.html`, `src/main.ts`, `src/render.ts`, `src/styles.css`; copy `assets/screen-logo-16.png` and `assets/screen-logo-32.png` to `public/`. Logo markup: `<img src="screen-logo-16.png" srcset="screen-logo-16.png 1x, screen-logo-32.png 2x" width="16" height="16">` with `image-rendering: pixelated` (pixel art; never upscale the 16 to 18). At fractional scales (125%) use `screen-logo.svg` instead if the PNG looks uneven.
+**Files:** `index.html`, `src/main.ts`, `src/render.ts`, `src/styles.css`; copy `assets/screen-icon.png` to `public/`. Icon markup: `<img id="screen-icon" src="screen-icon.png" width="16" height="16">`, smooth downscale (default `image-rendering`); `renderScreen` sets `src` to `status.favicon` when present and different from the current one.
 
 **Interfaces:**
 - Consumes: events and commands from Task 7.
 - `render.ts`: `formatOnline(n: number | null): string` (`Intl.NumberFormat("pt-BR")`, `1284 → "1.284"`, `null → "—"`); `truncate(title: string, max = 18): string` (ellipsis `…`); `renderChips(el, chips)`, `renderScreen(el, status)`, `renderSystem(el, stats)` update only changed text/attributes; `fitChips(container)` hides trailing chips that overflow and shows a `+N` chip.
 
-- [ ] **Step 1:** Markup/CSS per Global Constraints and mockup C: left `#chips`, right `#screen` (logo 16px, bold count, dim `online`, dimmed whole group when `stale`), separator, `CPU 19%`, `RAM 30 GB`. Font `"Segoe UI Variable", "Segoe UI", sans-serif` 12px; chip 11px+, pill, `rgba(255,255,255,.07)`; waiting chip text `Nome · esperando você`; done chip `Nome ✓`. Body transparent, strip fills window.
+- [ ] **Step 1:** Markup/CSS per Global Constraints and mockup C: left `#chips`, right `#screen` (icon 16px, bold count, dim `online`, dimmed whole group when `stale`), separator, `CPU 19%`, `RAM 30 GB`. Font `"Segoe UI Variable", "Segoe UI", sans-serif` 12px; chip 11px+, pill, `rgba(255,255,255,.07)`; waiting chip text `Nome · esperando você`; done chip `Nome ✓`. Body transparent, strip fills window.
 - [ ] **Step 2:** `main.ts`: `invoke("snapshot")` on load, then `listen` the three events; chip click → `invoke("open_chip", {id, state, updatedAtMs})`. `?demo` query (dev only) renders 14 fake chips for the overflow check.
 - [ ] **Step 3: Verify:** `npm run build` (tsc + vite) passes; `npm run tauri dev`: compare side by side with option C of the mockup; with `?demo` chips end in `+N` and never touch the right group; Screen count matches `cargo test mcping -- --ignored` order of magnitude; amber chip blinks; clicking a done chip brings Orca to front and the chip disappears.
 - [ ] **Step 4:** `git commit -m "feat(ui): render strip like mockup c"`

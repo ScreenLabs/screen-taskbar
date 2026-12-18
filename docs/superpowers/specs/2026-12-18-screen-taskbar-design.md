@@ -53,7 +53,7 @@ The owner picked 1.
 
 - Strip: full width of the primary monitor, 28px tall, docked immediately above the native taskbar, dark translucent background (~`rgba(18,20,28,.82)`), 1px light top border.
 - Chips: pill shape, a state dot, the chat title; the waiting chip also says "· esperando você".
-- Right group: logo (16–18px), count with a thousands dot (`1.284`) and "online", separator, `CPU 19%`, `RAM 30 GB`.
+- Right group: Screen icon (16px), count with a thousands dot (`1.284`) and "online", separator, `CPU 19%`, `RAM 30 GB`.
 - Player-facing text is PT-BR.
 - Reference mockup: `assets/2026-12-18-layout-mockups.html`, option C (the third one). Match its colors, chip shape and spacing; minimum text size 11px.
 
@@ -70,7 +70,7 @@ The owner picked 1.
 
 - Minecraft Server List Ping against `redescreen.com` (SRV `_minecraft._tcp.redescreen.com` → `porkin.redescreen.com:25565`), every 30 s. Shows `players.online`. Verified 2026-12-18: the ping returned 334 while Mango's network-wide online list returned 330 at the same moment, so the proxy ping is the network total and needs no token.
 - If the ping fails, keep the last value dimmed; show `—` if there was never a value.
-- Logo: produced by the Luper agent into `assets/` (`screen-logo.svg`, `screen-logo-16/32/64.png`).
+- Icon: the network's own server-list icon (owner's choice over a redrawn one). The ping response's `favicon` (64×64 PNG data URL) is used live, so an event icon change shows up in the bar; `assets/screen-icon.png` is a copy of today's icon, used until the first successful ping and whenever the ping never returned one.
 
 ### System
 
