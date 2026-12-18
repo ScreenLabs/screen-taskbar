@@ -92,7 +92,7 @@ fn hide_panel_window(app: &AppHandle) {
         closed
     };
     if let Some(panel) = app.get_webview_window("panel") {
-        let _ = panel.hide();
+        let _ = panel.destroy();
     }
     if closed == Some(PanelKind::Orca) {
         let config = app.state::<Config>().inner().clone();
@@ -219,21 +219,36 @@ fn hide_panel(app: AppHandle) {
 }
 
 #[tauri::command]
-fn toggle_panel(app: AppHandle, kind: PanelKind, anchor_x: f64) {
-    let (Some(panel), Some(bar)) = (app.get_webview_window("panel"), app.get_webview_window("bar")) else {
-        return;
+fn panel_kind(state: tauri::State<State>) -> Option<PanelKind> {
+    state.panel.lock().unwrap().kind
+}
+
+fn panel_window(app: &AppHandle) -> Option<WebviewWindow> {
+    if let Some(panel) = app.get_webview_window("panel") {
+        return Some(panel);
+    }
+    let config = app.config().app.windows.iter().find(|w| w.label == "panel")?.clone();
+    tauri::WebviewWindowBuilder::from_config(app, &config).ok()?.build().ok()
+}
+
+#[tauri::command]
+async fn toggle_panel(app: AppHandle, kind: PanelKind, anchor_x: f64) -> Result<(), String> {
+    let Some(bar) = app.get_webview_window("bar") else {
+        return Ok(());
     };
+    let existing = app.get_webview_window("panel");
     let (open_same, blocked) = {
         let state = app.state::<State>();
         let runtime = state.panel.lock().unwrap();
-        (runtime.kind == Some(kind) && panel.is_visible().unwrap_or(false), panel::reopen_blocked(runtime.last_hidden, kind, now_ms()))
+        let visible = existing.as_ref().is_some_and(|p| p.is_visible().unwrap_or(false));
+        (runtime.kind == Some(kind) && visible, panel::reopen_blocked(runtime.last_hidden, kind, now_ms()))
     };
     if blocked {
-        return;
+        return Ok(());
     }
     if open_same {
         hide_panel_window(&app);
-        return;
+        return Ok(());
     }
     let scale = bar.scale_factor().unwrap_or(1.0);
     {
@@ -243,7 +258,12 @@ fn toggle_panel(app: AppHandle, kind: PanelKind, anchor_x: f64) {
         runtime.anchor_x = (anchor_x * scale).round() as i32;
         runtime.pending_show = true;
     }
-    let _ = app.emit_to("panel", "panel-kind", kind);
+    if existing.is_some() {
+        let _ = app.emit_to("panel", "panel-kind", kind);
+    } else if panel_window(&app).is_none() {
+        app.state::<State>().panel.lock().unwrap().kind = None;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -452,7 +472,7 @@ pub fn run() {
         })
         .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
         .manage(config.clone())
-        .invoke_handler(tauri::generate_handler![snapshot, open_orca, reply, toggle_panel, panel_height, hide_panel, media_control, show_menu])
+        .invoke_handler(tauri::generate_handler![snapshot, open_orca, reply, toggle_panel, panel_height, hide_panel, media_control, show_menu, panel_kind])
         .setup(move |app| {
             apply_autostart(app.handle(), config.autostart);
             start_pollers(app.handle(), config.clone());

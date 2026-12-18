@@ -237,6 +237,8 @@ async function start() {
   setInterval(() => {
     if (kind === "orca") renderOrca();
   }, 30_000);
+  const initial = await invoke<PanelKind | null>("panel_kind");
+  if (initial) show(initial);
 }
 
 start();
