@@ -24,6 +24,17 @@
       <span class="sep"></span>
       <div id="cpu-meter" class="meter clickable"><span class="dim">CPU</span><span id="cpu" class="num">—</span></div>
       <div id="ram-meter" class="meter clickable"><span class="dim">RAM</span><span id="ram" class="num">—</span></div>
+      <span class="sep"></span>
+      <div id="media" class="group" hidden>
+        <svg class="note" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 12.5a2 2 0 1 1-1.2-1.83V3.2l8-1.7v8.98a2 2 0 1 1-1.2-1.83V4.1L6 5.3z" fill="currentColor"/></svg>
+        <span id="media-title"></span>
+        <button class="media-btn" data-action="previous" aria-label="Anterior"><svg viewBox="0 0 16 16" width="12" height="12"><path d="M3 2h2v12H3zM14 2v12L6 8z" fill="currentColor"/></svg></button>
+        <button class="media-btn" data-action="toggle" aria-label="Tocar ou pausar">
+          <svg class="icon-play" viewBox="0 0 16 16" width="12" height="12"><path d="M4 2l10 6-10 6z" fill="currentColor"/></svg>
+          <svg class="icon-pause" viewBox="0 0 16 16" width="12" height="12"><path d="M3 2h4v12H3zM9 2h4v12H9z" fill="currentColor"/></svg>
+        </button>
+        <button class="media-btn" data-action="next" aria-label="Próxima"><svg viewBox="0 0 16 16" width="12" height="12"><path d="M11 2h2v12h-2zM2 2v12l8-6z" fill="currentColor"/></svg></button>
+      </div>
     </div>
   </body>
 </html>

@@ -23,7 +23,7 @@ toml = "1.2.3"
 sysinfo = "0.40.5"
 hickory-resolver = "0.26.4"
 tauri-plugin-autostart = "2.7.0"
-windows = { version = "0.101.0", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_System_Threading", "Win32_UI_Accessibility", "Win32_System_Com", "Win32_System_Variant", "Win32_UI_Input_KeyboardAndMouse"] }
+windows = { version = "0.101.0", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_System_Threading", "Win32_UI_Accessibility", "Win32_System_Com", "Win32_System_Variant", "Win32_UI_Input_KeyboardAndMouse", "Foundation", "Media_Control"] }
 critical-section = { version = "1.2.0", features = ["std"] }
 tauri-plugin-single-instance = "2.5.5"
 tauri-plugin-notification = "2"

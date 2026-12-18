@@ -36,6 +36,22 @@ export interface Indicator {
 
 const numberFormat = new Intl.NumberFormat("pt-BR");
 
+export interface MediaInfo {
+  title: string;
+  artist: string;
+  label: string;
+  playing: boolean;
+}
+
+export function renderMedia(root: HTMLElement, media: MediaInfo | null) {
+  root.hidden = media === null;
+  if (!media) return;
+  const title = root.querySelector("#media-title")!;
+  setText(title, media.label);
+  root.title = media.label;
+  root.classList.toggle("playing", media.playing);
+}
+
 export interface ProcRow {
   name: string;
   count: number;

@@ -1,6 +1,7 @@
 mod config;
 mod focus;
 mod mcping;
+mod media;
 mod orca;
 mod panel;
 mod placement;
@@ -27,6 +28,7 @@ struct Snapshot {
     system: Option<SystemStats>,
     screen: ScreenStatus,
     chips: Vec<Chip>,
+    media: Option<media::MediaInfo>,
 }
 
 #[derive(Default)]
@@ -83,6 +85,27 @@ fn hide_panel_window(app: &AppHandle) {
     if let Some(panel) = app.get_webview_window("panel") {
         let _ = panel.hide();
     }
+}
+
+#[tauri::command]
+async fn media_control(action: media::MediaAction) -> bool {
+    tauri::async_runtime::spawn_blocking(move || media::control(action)).await.unwrap_or(false)
+}
+
+fn start_media(app: &AppHandle) {
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        let mut last: Option<media::MediaInfo> = None;
+        loop {
+            let now = media::current();
+            if now != last {
+                handle.state::<State>().snapshot.lock().unwrap().media = now.clone();
+                let _ = handle.emit("media", now.clone());
+                last = now;
+            }
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    });
 }
 
 #[tauri::command]
@@ -309,13 +332,14 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .manage(State::default())
         .manage(config.clone())
-        .invoke_handler(tauri::generate_handler![snapshot, open_orca, reply, toggle_panel, panel_height, hide_panel])
+        .invoke_handler(tauri::generate_handler![snapshot, open_orca, reply, toggle_panel, panel_height, hide_panel, media_control])
         .setup(move |app| {
             let autostart = app.autolaunch();
             if !cfg!(debug_assertions) && !autostart.is_enabled().unwrap_or(false) {
                 let _ = autostart.enable();
             }
             start_pollers(app.handle(), config.clone());
+            start_media(app.handle());
             if let Some(window) = app.get_webview_window("bar") {
                 start_placement(window);
             }
