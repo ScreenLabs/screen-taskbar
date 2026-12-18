@@ -35,20 +35,27 @@ unsafe extern "system" fn find_orca(hwnd: HWND, lparam: LPARAM) -> BOOL {
     }
 }
 
+fn force_foreground(hwnd: HWND) -> bool {
+    unsafe {
+        if IsIconic(hwnd).as_bool() {
+            let _ = ShowWindow(hwnd, SW_RESTORE);
+        }
+        keybd_event(VK_MENU.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
+        keybd_event(VK_MENU.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+        let ok = SetForegroundWindow(hwnd).as_bool();
+        let _ = BringWindowToTop(hwnd);
+        ok
+    }
+}
+
+pub fn focus_window(raw: isize) -> bool {
+    force_foreground(HWND(raw as *mut std::ffi::c_void))
+}
+
 pub fn bring_orca_to_front() -> bool {
     let mut found = HWND::default();
     unsafe {
         let _ = EnumWindows(Some(find_orca), LPARAM(&mut found as *mut HWND as isize));
-        if found.is_invalid() {
-            return false;
-        }
-        if IsIconic(found).as_bool() {
-            let _ = ShowWindow(found, SW_RESTORE);
-        }
-        keybd_event(VK_MENU.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
-        keybd_event(VK_MENU.0 as u8, 0, KEYEVENTF_KEYUP, 0);
-        let ok = SetForegroundWindow(found).as_bool();
-        let _ = BringWindowToTop(found);
-        ok
     }
+    !found.is_invalid() && force_foreground(found)
 }

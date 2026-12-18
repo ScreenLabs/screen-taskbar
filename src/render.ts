@@ -62,6 +62,31 @@ export function ago(nowMs: number, atMs: number): string {
   return `${Math.floor(minutes / 60)} h`;
 }
 
+export interface PanelSection {
+  title: string;
+  chips: Chip[];
+}
+
+const sectionTitles: [ChipState, string][] = [
+  ["waiting", "Esperando você"],
+  ["working", "Rodando"],
+  ["done", "Terminou"],
+];
+
+export function panelSections(chips: Chip[]): PanelSection[] {
+  return sectionTitles
+    .map(([state, title]) => ({
+      title,
+      chips: chips.filter((c) => c.state === state).sort((a, b) => b.updatedAtMs - a.updatedAtMs),
+    }))
+    .filter((section) => section.chips.length > 0);
+}
+
+export function rowTime(chip: Chip, nowMs: number): string {
+  const label = ago(nowMs, chip.updatedAtMs);
+  return chip.state === "waiting" && label !== "agora" ? `esperando há ${label}` : label;
+}
+
 function setText(el: Element, text: string) {
   if (el.textContent !== text) el.textContent = text;
 }

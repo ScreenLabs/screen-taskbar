@@ -2,12 +2,14 @@ mod config;
 mod focus;
 mod mcping;
 mod orca;
+mod panel;
 mod placement;
 mod system;
 
 use config::Config;
 use mcping::ScreenStatus;
 use orca::{Chip, ChipState};
+use panel::PanelKind;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -30,6 +32,7 @@ struct State {
     snapshot: Mutex<Snapshot>,
     seen: Mutex<HashMap<String, i64>>,
     agents: Mutex<Vec<orca::Agent>>,
+    panel: Mutex<panel::PanelRuntime>,
 }
 
 fn now_ms() -> i64 {
@@ -55,16 +58,111 @@ fn snapshot(state: tauri::State<State>) -> Snapshot {
     state.snapshot.lock().unwrap().clone()
 }
 
-#[tauri::command]
-fn open_orca(app: AppHandle, state: tauri::State<State>, config: tauri::State<Config>) {
+fn mark_done_seen(app: &AppHandle, config: &Config) {
     {
+        let state = app.state::<State>();
         let snapshot = state.snapshot.lock().unwrap();
         let mut seen = state.seen.lock().unwrap();
         for chip in snapshot.chips.iter().filter(|c| c.state == ChipState::Done) {
             seen.insert(chip.id.clone(), chip.updated_at_ms);
         }
     }
-    refresh_chips(&app, &config);
+    refresh_chips(app, config);
+}
+
+fn hide_panel_window(app: &AppHandle) {
+    {
+        let state = app.state::<State>();
+        let mut runtime = state.panel.lock().unwrap();
+        if let Some(kind) = runtime.kind.take() {
+            runtime.last_hidden = Some((kind, now_ms()));
+        }
+    }
+    if let Some(panel) = app.get_webview_window("panel") {
+        let _ = panel.hide();
+    }
+}
+
+#[tauri::command]
+fn hide_panel(app: AppHandle) {
+    hide_panel_window(&app);
+}
+
+#[tauri::command]
+fn toggle_panel(app: AppHandle, config: tauri::State<Config>, kind: PanelKind, anchor_x: f64) {
+    let (Some(panel), Some(bar)) = (app.get_webview_window("panel"), app.get_webview_window("bar")) else {
+        return;
+    };
+    let (open_same, blocked) = {
+        let state = app.state::<State>();
+        let runtime = state.panel.lock().unwrap();
+        (runtime.kind == Some(kind) && panel.is_visible().unwrap_or(false), panel::reopen_blocked(runtime.last_hidden, kind, now_ms()))
+    };
+    if blocked {
+        return;
+    }
+    if open_same {
+        hide_panel_window(&app);
+        return;
+    }
+    let scale = bar.scale_factor().unwrap_or(1.0);
+    {
+        let state = app.state::<State>();
+        let mut runtime = state.panel.lock().unwrap();
+        runtime.kind = Some(kind);
+        runtime.anchor_x = (anchor_x * scale).round() as i32;
+        runtime.pending_show = true;
+    }
+    if kind == PanelKind::Orca {
+        mark_done_seen(&app, &config);
+    }
+    let _ = app.emit_to("panel", "panel-kind", kind);
+}
+
+#[tauri::command]
+fn panel_height(app: AppHandle, height: f64) {
+    let (Some(panel), Some(bar)) = (app.get_webview_window("panel"), app.get_webview_window("bar")) else {
+        return;
+    };
+    let (Ok(position), Ok(size), Ok(Some(monitor))) = (bar.outer_position(), bar.outer_size(), bar.current_monitor()) else {
+        return;
+    };
+    let scale = bar.scale_factor().unwrap_or(1.0);
+    let bar_rect = placement::Rect {
+        left: position.x,
+        top: position.y,
+        right: position.x + size.width as i32,
+        bottom: position.y + size.height as i32,
+    };
+    let (anchor_x, show) = {
+        let state = app.state::<State>();
+        let mut runtime = state.panel.lock().unwrap();
+        if runtime.kind.is_none() {
+            return;
+        }
+        (runtime.anchor_x, std::mem::take(&mut runtime.pending_show))
+    };
+    let rect = panel::panel_rect(
+        bar_rect,
+        anchor_x,
+        (panel::WIDTH * scale).round() as i32,
+        (height * scale).round() as i32,
+        monitor.position().y,
+        monitor.position().x + monitor.size().width as i32,
+        placement::scaled_height(panel::GAP, scale),
+    );
+    let _ = panel.set_size(tauri::PhysicalSize::new((rect.right - rect.left) as u32, (rect.bottom - rect.top) as u32));
+    let _ = panel.set_position(tauri::PhysicalPosition::new(rect.left, rect.top));
+    if show {
+        let _ = panel.show();
+        if let Ok(hwnd) = panel.hwnd() {
+            focus::focus_window(hwnd.0 as isize);
+        }
+    }
+}
+
+#[tauri::command]
+fn open_orca(config: tauri::State<Config>) {
     if !focus::bring_orca_to_front() {
         let cli = orca::resolve_cli(config.orca_cli.as_deref());
         let mut command = std::process::Command::new(cli);
@@ -185,7 +283,7 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
         .manage(State::default())
         .manage(config.clone())
-        .invoke_handler(tauri::generate_handler![snapshot, open_orca, reply])
+        .invoke_handler(tauri::generate_handler![snapshot, open_orca, reply, toggle_panel, panel_height, hide_panel])
         .setup(move |app| {
             let autostart = app.autolaunch();
             if !cfg!(debug_assertions) && !autostart.is_enabled().unwrap_or(false) {

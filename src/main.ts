@@ -31,6 +31,10 @@ const demo = import.meta.env.DEV && new URLSearchParams(location.search).has("de
 
 let chips: Chip[] = [];
 
+function togglePanel(kind: "orca" | "system", anchor: HTMLElement) {
+  invoke("toggle_panel", { kind, anchorX: anchor.getBoundingClientRect().left });
+}
+
 function fit() {
   applyFit(root);
 }
@@ -55,7 +59,7 @@ async function start() {
   if (!demo)
     await listen<Chip[]>("orca", (e) => showChips(e.payload));
   setInterval(() => showChips(chips), 30_000);
-  orcaEl.addEventListener("click", () => invoke("open_orca"));
+  orcaEl.addEventListener("click", () => togglePanel("orca", orcaEl));
   window.addEventListener("resize", fit);
 }
 

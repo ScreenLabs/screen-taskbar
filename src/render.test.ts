@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Chip, ChipState, OVERDUE_MS, ago, indicator, truncate } from "./render";
+import { Chip, ChipState, OVERDUE_MS, ago, indicator, panelSections, rowTime, truncate } from "./render";
 
 function chip(state: ChipState, updatedAtMs: number, id = `${state}-${updatedAtMs}`): Chip {
   return {
@@ -51,5 +51,25 @@ describe("truncate", () => {
     const out = truncate("😀".repeat(30), 18);
     expect(Array.from(out).length).toBe(18);
     expect(out.endsWith("…")).toBe(true);
+  });
+});
+
+describe("panelSections", () => {
+  it("orders and skips empty", () => {
+    const sections = panelSections([
+      chip("done", 5, "d"),
+      chip("waiting", 1, "w-old"),
+      chip("waiting", 9, "w-new"),
+    ]);
+    expect(sections.map((s) => s.title)).toEqual(["Esperando você", "Terminou"]);
+    expect(sections[0].chips.map((c) => c.id)).toEqual(["w-new", "w-old"]);
+  });
+});
+
+describe("rowTime", () => {
+  it("says how long a chat waits", () => {
+    expect(rowTime(chip("waiting", NOW - 30_000), NOW)).toBe("agora");
+    expect(rowTime(chip("waiting", NOW - 12 * 60_000), NOW)).toBe("esperando há 12 min");
+    expect(rowTime(chip("working", NOW - 2 * 60_000), NOW)).toBe("2 min");
   });
 });
