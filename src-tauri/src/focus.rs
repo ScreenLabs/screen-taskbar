@@ -8,9 +8,15 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{BOOL, PWSTR};
 
 fn process_image(hwnd: HWND) -> Option<String> {
+    let mut pid = 0u32;
     unsafe {
-        let mut pid = 0u32;
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
+    }
+    process_path(pid)
+}
+
+pub fn process_path(pid: u32) -> Option<String> {
+    unsafe {
         let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
         let mut buffer = [0u16; 1024];
         let mut size = buffer.len() as u32;

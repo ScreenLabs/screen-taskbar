@@ -29,6 +29,24 @@ const systemView = document.getElementById("system-view")!;
 const mediaView = document.getElementById("media-view")!;
 const art = document.getElementById("art") as HTMLImageElement;
 let artKey = "";
+const volumeRow = mediaView.querySelector<HTMLElement>(".media-volume")!;
+const volumeInput = document.getElementById("m-volume") as HTMLInputElement;
+const volumeValue = document.getElementById("m-volume-value")!;
+let volumeTouchedAt = 0;
+const VOLUME_HOLD_MS = 1500;
+
+function showVolume(percent: number) {
+  volumeInput.value = String(percent);
+  volumeInput.style.setProperty("--fill", `${percent}%`);
+  setText(volumeValue, `${percent}%`);
+}
+
+function setVolume(percent: number) {
+  const clamped = Math.max(0, Math.min(100, Math.round(percent)));
+  volumeTouchedAt = Date.now();
+  showVolume(clamped);
+  invoke("media_volume", { level: clamped / 100 });
+}
 let mediaShape = "";
 const rows = new Map<string, Row>();
 let kind: PanelKind | null = null;
@@ -231,6 +249,10 @@ function renderMedia(details: MediaDetails | null) {
     setText(document.getElementById("m-pos")!, formatClock(details.positionMs));
     setText(document.getElementById("m-dur")!, details.durationMs > 0 ? formatClock(details.durationMs) : "");
     mediaView.querySelector<HTMLElement>(".media-progress")!.hidden = details.durationMs === 0;
+    const hadVolume = !volumeRow.hidden;
+    volumeRow.hidden = details.volume === null;
+    if (details.volume !== null && Date.now() - volumeTouchedAt > VOLUME_HOLD_MS) showVolume(Math.round(details.volume * 100));
+    if (hadVolume !== !volumeRow.hidden) reportHeight();
     if (details.artKey !== artKey) {
       artKey = details.artKey;
       invoke<string | null>("media_art", { key: details.artKey }).then((data) => {
@@ -268,6 +290,15 @@ async function start() {
   await listen<MediaDetails | null>("media-details", (event) => {
     if (kind === "media") renderMedia(event.payload);
   });
+  volumeInput.addEventListener("input", () => setVolume(Number(volumeInput.value)));
+  volumeInput.addEventListener(
+    "wheel",
+    (event) => {
+      event.preventDefault();
+      setVolume(Number(volumeInput.value) + (event.deltaY < 0 ? 5 : -5));
+    },
+    { passive: false },
+  );
   mediaView.querySelectorAll<HTMLButtonElement>(".ctl").forEach((button) =>
     button.addEventListener("click", () => invoke("media_control", { action: button.dataset.action })),
   );

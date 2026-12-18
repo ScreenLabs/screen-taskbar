@@ -61,6 +61,7 @@ export interface MediaDetails {
   positionMs: number;
   durationMs: number;
   artKey: string;
+  volume: number | null;
 }
 
 export function formatClock(ms: number): string {

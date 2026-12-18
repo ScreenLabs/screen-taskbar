@@ -337,3 +337,39 @@ h4:not(:first-child) {
 #media-view.playing .icon-pause {
   display: block;
 }
+
+.media-volume {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 6px 2px 2px;
+  opacity: 0.9;
+}
+
+#m-volume {
+  --fill: 0%;
+  flex: 1;
+  height: 4px;
+  margin: 0;
+  border-radius: 2px;
+  outline: none;
+  background: linear-gradient(to right, #e8ecf5 var(--fill), rgba(255, 255, 255, 0.12) var(--fill));
+  cursor: pointer;
+  appearance: none;
+}
+
+#m-volume::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffffff;
+  appearance: none;
+}
+
+#m-volume-value {
+  min-width: 4ch;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  opacity: 0.6;
+}

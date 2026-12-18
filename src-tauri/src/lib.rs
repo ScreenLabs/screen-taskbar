@@ -227,6 +227,11 @@ fn on_menu(app: &AppHandle, id: &str) {
 }
 
 #[tauri::command]
+async fn media_volume(level: f32) -> bool {
+    tauri::async_runtime::spawn_blocking(move || media::set_current_volume(level)).await.unwrap_or(false)
+}
+
+#[tauri::command]
 fn media_art(state: tauri::State<State>, key: String) -> Option<String> {
     match &*state.art.lock().unwrap() {
         Some((cached, art)) if *cached == key => art.clone(),
@@ -493,7 +498,7 @@ pub fn run() {
         })
         .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
         .manage(config.clone())
-        .invoke_handler(tauri::generate_handler![snapshot, open_orca, reply, toggle_panel, panel_height, hide_panel, media_control, show_menu, panel_kind, media_art])
+        .invoke_handler(tauri::generate_handler![snapshot, open_orca, reply, toggle_panel, panel_height, hide_panel, media_control, show_menu, panel_kind, media_art, media_volume])
         .setup(move |app| {
             apply_autostart(app.handle(), config.autostart);
             start_pollers(app.handle(), config.clone());
