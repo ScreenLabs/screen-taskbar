@@ -28,6 +28,7 @@ pub struct Chip {
 
 const NO_TITLE: &str = "Sem título";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+const FETCH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 fn map_state(state: &str) -> Option<ChipState> {
     match state {
@@ -98,15 +99,22 @@ pub fn resolve_cli(config_override: Option<&str>) -> String {
 }
 
 pub async fn fetch_agents_json(cli: &str) -> anyhow::Result<String> {
+    let path = std::env::temp_dir().join(format!("screen-taskbar-orca-{}.json", std::process::id()));
+    let out = std::fs::File::create(&path)?;
     let mut command = tokio::process::Command::new(cli);
-    command.args(["agent", "list", "--json"]).kill_on_drop(true);
+    command
+        .args(["agent", "list", "--json"])
+        .stdin(std::process::Stdio::null())
+        .stdout(out)
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true);
     #[cfg(windows)]
     command.creation_flags(CREATE_NO_WINDOW);
-    let output = tokio::time::timeout(std::time::Duration::from_secs(5), command.output()).await??;
-    if !output.status.success() {
-        anyhow::bail!("orca exited with {}", output.status);
+    let status = tokio::time::timeout(FETCH_TIMEOUT, command.status()).await??;
+    if !status.success() {
+        anyhow::bail!("orca exited with {status}");
     }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    Ok(std::fs::read_to_string(&path)?)
 }
 
 #[cfg(test)]
@@ -210,6 +218,13 @@ mod tests {
         let agents = vec![agent("x", "  ", ChipState::Working, NOW)];
         let chips = visible_chips(&agents, NOW, &HashMap::new(), WINDOW);
         assert_eq!(chips[0].title, "Sem título");
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn live_fetch_agents() {
+        let json = fetch_agents_json(&resolve_cli(None)).await.unwrap();
+        assert!(!parse_agents(&json).is_empty());
     }
 
     #[test]
