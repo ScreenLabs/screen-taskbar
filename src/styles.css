@@ -1,0 +1,119 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+  cursor: default;
+}
+
+#widgets {
+  box-sizing: border-box;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  color: #e8ecf5;
+  font-family: "Segoe UI Variable", "Segoe UI", sans-serif;
+  font-size: 12px;
+}
+
+[hidden],
+[data-dropped] {
+  display: none !important;
+}
+
+.group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#orca {
+  cursor: pointer;
+}
+
+.pill {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+}
+
+#orca:hover .pill {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.count {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.dot.working {
+  background: #4ea1ff;
+}
+
+.dot.waiting {
+  background: #ffb02e;
+  animation: blink 1.2s infinite;
+}
+
+.dot.done {
+  background: #3ccf7a;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+#screen {
+  gap: 6px;
+}
+
+#screen.stale {
+  opacity: 0.5;
+}
+
+#screen-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.meter {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.meter .dim {
+  font-size: 11px;
+}
+
+.num {
+  font-weight: 600;
+}
+
+.dim {
+  opacity: 0.6;
+}
+
+.sep {
+  width: 1px;
+  height: 20px;
+  background: rgba(255, 255, 255, 0.14);
+}

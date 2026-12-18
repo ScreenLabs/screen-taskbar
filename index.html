@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <title>Screen Taskbar</title>
+    <script type="module" src="/src/main.ts" defer></script>
+  </head>
+  <body>
+    <div id="widgets">
+      <div id="orca" class="group" hidden>
+        <span id="pill" class="pill" hidden>
+          <span class="dot waiting"></span>
+          <span class="name"></span>
+          <span class="dim">· esperando você</span>
+        </span>
+        <span id="count-waiting" class="count" hidden><span class="dot waiting"></span><span class="num"></span></span>
+        <span id="count-working" class="count" hidden><span class="dot working"></span><span class="num"></span></span>
+        <span id="count-done" class="count" hidden><span class="dot done"></span><span class="num"></span></span>
+        <span class="sep"></span>
+      </div>
+      <div id="screen" class="group">
+        <img id="screen-icon" src="/screen-icon.png" width="16" height="16" alt="" />
+        <span id="screen-online" class="num">—</span>
+        <span id="online-word" class="dim">online</span>
+      </div>
+      <span class="sep"></span>
+      <div id="cpu-meter" class="meter"><span class="dim">CPU</span><span id="cpu" class="num">—</span></div>
+      <div id="ram-meter" class="meter"><span class="dim">RAM</span><span id="ram" class="num">—</span></div>
+    </div>
+  </body>
+</html>
