@@ -19,6 +19,7 @@ body {
   color: #e8ecf5;
   font-family: "Segoe UI Variable", "Segoe UI", sans-serif;
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 [hidden],
@@ -113,6 +114,19 @@ body {
   display: flex;
   flex-direction: column;
   line-height: 1.15;
+}
+
+#cpu-meter {
+  min-width: 4.6ch;
+}
+
+#ram-meter {
+  min-width: 5.8ch;
+}
+
+#screen-online {
+  min-width: 3ch;
+  text-align: right;
 }
 
 .meter .dim {
