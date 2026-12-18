@@ -1,11 +1,194 @@
 mod config;
+mod focus;
 mod mcping;
 mod orca;
+mod placement;
 mod system;
+
+use config::Config;
+use mcping::ScreenStatus;
+use orca::{Chip, ChipState};
+use serde::Serialize;
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use system::SystemStats;
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+
+const MARGIN: u32 = 12;
+
+#[derive(Clone, Default, Serialize)]
+struct Snapshot {
+    system: Option<SystemStats>,
+    screen: ScreenStatus,
+    chips: Vec<Chip>,
+}
+
+#[derive(Default)]
+struct State {
+    snapshot: Mutex<Snapshot>,
+    seen: Mutex<HashMap<String, i64>>,
+    agents: Mutex<Vec<orca::Agent>>,
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or_default()
+}
+
+fn refresh_chips(app: &AppHandle, config: &Config) {
+    let state = app.state::<State>();
+    let chips = {
+        let agents = state.agents.lock().unwrap();
+        let seen = state.seen.lock().unwrap();
+        orca::visible_chips(&agents, now_ms(), &seen, config.done_window_mins as i64 * 60_000)
+    };
+    let mut snapshot = state.snapshot.lock().unwrap();
+    if snapshot.chips != chips {
+        snapshot.chips = chips.clone();
+        let _ = app.emit("orca", chips);
+    }
+}
+
+#[tauri::command]
+fn snapshot(state: tauri::State<State>) -> Snapshot {
+    state.snapshot.lock().unwrap().clone()
+}
+
+#[tauri::command]
+fn open_orca(app: AppHandle, state: tauri::State<State>, config: tauri::State<Config>) {
+    {
+        let snapshot = state.snapshot.lock().unwrap();
+        let mut seen = state.seen.lock().unwrap();
+        for chip in snapshot.chips.iter().filter(|c| c.state == ChipState::Done) {
+            seen.insert(chip.id.clone(), chip.updated_at_ms);
+        }
+    }
+    refresh_chips(&app, &config);
+    if !focus::bring_orca_to_front() {
+        let cli = orca::resolve_cli(config.orca_cli.as_deref());
+        let mut command = std::process::Command::new(cli);
+        command.arg("open");
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x0800_0000);
+        }
+        let _ = command.spawn();
+    }
+}
+
+fn start_pollers(app: &AppHandle, config: Config) {
+    let handle = app.clone();
+    let interval = Duration::from_secs(config.system_poll_secs.max(1));
+    tauri::async_runtime::spawn(async move {
+        let Ok(mut sampler) = system::SystemSampler::new() else {
+            return;
+        };
+        loop {
+            tokio::time::sleep(interval).await;
+            let stats = sampler.sample();
+            handle.state::<State>().snapshot.lock().unwrap().system = Some(stats.clone());
+            let _ = handle.emit("system", stats);
+        }
+    });
+
+    let handle = app.clone();
+    let host = config.screen_host.clone();
+    let interval = Duration::from_secs(config.screen_poll_secs.max(5));
+    tauri::async_runtime::spawn(async move {
+        loop {
+            let result = mcping::ping_status(&host, Duration::from_secs(5)).await;
+            let status = {
+                let state = handle.state::<State>();
+                let mut snapshot = state.snapshot.lock().unwrap();
+                snapshot.screen = match result {
+                    Ok((online, favicon)) => snapshot.screen.after_success(online, favicon),
+                    Err(_) => snapshot.screen.after_failure(),
+                };
+                snapshot.screen.clone()
+            };
+            let _ = handle.emit("screen", status);
+            tokio::time::sleep(interval).await;
+        }
+    });
+
+    let handle = app.clone();
+    let cli = orca::resolve_cli(config.orca_cli.as_deref());
+    let interval = Duration::from_secs(config.orca_poll_secs.max(1));
+    tauri::async_runtime::spawn(async move {
+        loop {
+            let agents = match orca::fetch_agents_json(&cli).await {
+                Ok(json) => orca::parse_agents(&json),
+                Err(_) => Vec::new(),
+            };
+            *handle.state::<State>().agents.lock().unwrap() = agents;
+            refresh_chips(&handle, &config);
+            tokio::time::sleep(interval).await;
+        }
+    });
+}
+
+fn start_placement(window: WebviewWindow) {
+    let Ok(hwnd) = window.hwnd() else {
+        return;
+    };
+    let raw = hwnd.0 as isize;
+    placement::prepare_window(raw);
+    std::thread::spawn(move || {
+        let start_button = placement::StartButton::new();
+        let mut start_left = None;
+        let mut last_start_check = Instant::now() - Duration::from_secs(60);
+        let mut placed: Option<placement::Rect> = None;
+        loop {
+            if last_start_check.elapsed() >= Duration::from_secs(2) {
+                start_left = start_button.as_ref().and_then(|b| b.left());
+                last_start_check = Instant::now();
+            }
+            let scale = window.scale_factor().unwrap_or(1.0);
+            let margin = placement::scaled_height(MARGIN, scale);
+            let target = if placement::fullscreen_busy() {
+                None
+            } else {
+                placement::taskbar_rect().and_then(|t| placement::widget_rect(t, start_left, margin))
+            };
+            match target {
+                None => {
+                    if placed.is_some() {
+                        placement::hide(raw);
+                        placed = None;
+                    }
+                }
+                Some(rect) if placed != Some(rect) => {
+                    placement::place(raw, rect);
+                    placed = Some(rect);
+                }
+                Some(_) => placement::keep_on_top(raw),
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        }
+    });
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let config = config::load(&config::config_path());
     tauri::Builder::default()
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
+        .manage(State::default())
+        .manage(config.clone())
+        .invoke_handler(tauri::generate_handler![snapshot, open_orca])
+        .setup(move |app| {
+            let autostart = app.autolaunch();
+            if !cfg!(debug_assertions) && !autostart.is_enabled().unwrap_or(false) {
+                let _ = autostart.enable();
+            }
+            start_pollers(app.handle(), config.clone());
+            if let Some(window) = app.get_webview_window("bar") {
+                start_placement(window);
+            }
+            Ok(())
+        })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
