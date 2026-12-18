@@ -11,7 +11,7 @@ use orca::{Chip, ChipState};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::Mutex;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use system::SystemStats;
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
@@ -135,22 +135,19 @@ fn start_placement(window: WebviewWindow) {
     };
     let raw = hwnd.0 as isize;
     placement::prepare_window(raw);
+    placement::own_by_taskbar(raw);
     std::thread::spawn(move || {
         let start_button = placement::StartButton::new();
         let mut start_left = None;
-        let mut last_start_check = Instant::now() - Duration::from_secs(60);
         let mut placed: Option<placement::Rect> = None;
         loop {
-            if last_start_check.elapsed() >= Duration::from_secs(2) {
-                start_left = start_button.as_ref().and_then(|b| b.left());
-                last_start_check = Instant::now();
-            }
+            start_left = placement::keep_last_good(start_left, start_button.as_ref().and_then(|b| b.left()));
             let scale = window.scale_factor().unwrap_or(1.0);
             let margin = placement::scaled_height(MARGIN, scale);
-            let target = if placement::fullscreen_busy() {
-                None
-            } else {
+            let target = if placement::should_show(placement::fullscreen_busy(), placement::taskbar_autohide()) {
                 placement::taskbar_rect().and_then(|t| placement::widget_rect(t, start_left, margin))
+            } else {
+                None
             };
             match target {
                 None => {
@@ -174,6 +171,7 @@ fn start_placement(window: WebviewWindow) {
 pub fn run() {
     let config = config::load(&config::config_path());
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
         .manage(State::default())
         .manage(config.clone())
