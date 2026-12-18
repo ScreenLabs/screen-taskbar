@@ -66,7 +66,10 @@ export function renderOrca(root: HTMLElement, chips: Chip[]) {
   const pill = root.querySelector<HTMLElement>("#pill")!;
   pill.hidden = summary.pill === null;
   if (summary.pill) setText(pill.querySelector(".name")!, truncate(summary.pill.title));
-  setCount(root.querySelector("#count-waiting")!, summary.waiting);
+  const waitingEl = root.querySelector<HTMLElement>("#count-waiting")!;
+  waitingEl.dataset.rest = String(summary.waiting);
+  waitingEl.dataset.total = String(summary.waiting + (summary.pill ? 1 : 0));
+  setCount(waitingEl, summary.waiting);
   setCount(root.querySelector("#count-working")!, summary.working);
   setCount(root.querySelector("#count-done")!, summary.done);
   root.hidden = chips.length === 0;
@@ -87,12 +90,20 @@ export function renderSystem(root: HTMLElement, stats: SystemStats) {
 
 const dropOrder = ["#pill", "#online-word", "#ram-meter", "#cpu-meter"];
 
+function showWaitingTotal(root: HTMLElement, total: boolean) {
+  const waitingEl = root.querySelector<HTMLElement>("#count-waiting");
+  if (!waitingEl) return;
+  setCount(waitingEl, Number((total ? waitingEl.dataset.total : waitingEl.dataset.rest) ?? 0));
+}
+
 export function applyFit(root: HTMLElement) {
   root.querySelectorAll<HTMLElement>("[data-dropped]").forEach((el) => {
     el.removeAttribute("data-dropped");
   });
+  showWaitingTotal(root, false);
   for (const selector of dropOrder) {
     if (root.scrollWidth <= root.clientWidth) return;
     root.querySelector<HTMLElement>(selector)?.setAttribute("data-dropped", "");
+    if (selector === "#pill") showWaitingTotal(root, true);
   }
 }
