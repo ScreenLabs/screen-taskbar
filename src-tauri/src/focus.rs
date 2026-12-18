@@ -1,7 +1,8 @@
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM};
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
+use windows::Win32::UI::Input::KeyboardAndMouse::{KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_MENU, keybd_event};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SW_RESTORE,
+    BringWindowToTop, EnumWindows, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SW_RESTORE,
     SetForegroundWindow, ShowWindow,
 };
 use windows::core::{BOOL, PWSTR};
@@ -44,6 +45,10 @@ pub fn bring_orca_to_front() -> bool {
         if IsIconic(found).as_bool() {
             let _ = ShowWindow(found, SW_RESTORE);
         }
-        SetForegroundWindow(found).as_bool()
+        keybd_event(VK_MENU.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
+        keybd_event(VK_MENU.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+        let ok = SetForegroundWindow(found).as_bool();
+        let _ = BringWindowToTop(found);
+        ok
     }
 }
