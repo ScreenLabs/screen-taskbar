@@ -2743,6 +2743,7 @@ name = "screen-taskbar"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "critical-section",
  "hickory-resolver",
  "serde",
  "serde_json",

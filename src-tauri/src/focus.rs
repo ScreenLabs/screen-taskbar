@@ -1,0 +1,49 @@
+use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM};
+use windows::Win32::System::Threading::{OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
+use windows::Win32::UI::WindowsAndMessaging::{
+    EnumWindows, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SW_RESTORE,
+    SetForegroundWindow, ShowWindow,
+};
+use windows::core::{BOOL, PWSTR};
+
+fn process_image(hwnd: HWND) -> Option<String> {
+    unsafe {
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buffer = [0u16; 1024];
+        let mut size = buffer.len() as u32;
+        let result = QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, PWSTR(buffer.as_mut_ptr()), &mut size);
+        let _ = CloseHandle(handle);
+        result.ok()?;
+        Some(String::from_utf16_lossy(&buffer[..size as usize]))
+    }
+}
+
+unsafe extern "system" fn find_orca(hwnd: HWND, lparam: LPARAM) -> BOOL {
+    unsafe {
+        if !IsWindowVisible(hwnd).as_bool() || GetWindowTextLengthW(hwnd) == 0 {
+            return BOOL(1);
+        }
+        let is_orca = process_image(hwnd).is_some_and(|path| path.to_lowercase().ends_with("\\orca.exe"));
+        if is_orca {
+            *(lparam.0 as *mut HWND) = hwnd;
+            return BOOL(0);
+        }
+        BOOL(1)
+    }
+}
+
+pub fn bring_orca_to_front() -> bool {
+    let mut found = HWND::default();
+    unsafe {
+        let _ = EnumWindows(Some(find_orca), LPARAM(&mut found as *mut HWND as isize));
+        if found.is_invalid() {
+            return false;
+        }
+        if IsIconic(found).as_bool() {
+            let _ = ShowWindow(found, SW_RESTORE);
+        }
+        SetForegroundWindow(found).as_bool()
+    }
+}

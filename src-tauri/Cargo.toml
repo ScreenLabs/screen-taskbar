@@ -23,7 +23,8 @@ toml = "1.2.3"
 sysinfo = "0.40.5"
 hickory-resolver = "0.26.4"
 tauri-plugin-autostart = "2.7.0"
-windows = { version = "0.101.0", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_System_Threading"] }
+windows = { version = "0.101.0", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_System_Threading", "Win32_UI_Accessibility", "Win32_System_Com", "Win32_System_Variant"] }
+critical-section = { version = "1.2.0", features = ["std"] }
 
 [profile.release]
 codegen-units = 1
