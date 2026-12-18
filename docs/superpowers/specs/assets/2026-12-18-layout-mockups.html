@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body{margin:0;font-family:var(--font-sans,"Segoe UI",system-ui,sans-serif);background:var(--background,#fff);color:var(--foreground,#171717)}
+  .opt{margin:0 0 22px}
+  .opt h3{margin:0 0 4px;font-size:15px}
+  .opt p{margin:8px 0 0;font-size:13px;color:var(--muted-foreground,#666);line-height:1.45}
+  .desk{position:relative;height:230px;padding:16px;box-sizing:border-box;border-radius:var(--radius,10px);overflow:hidden;
+    background:radial-gradient(ellipse at 70% 40%,#1e5bff 0%,#0b2a8a 35%,#06102e 70%,#030817 100%);
+    font-family:"Segoe UI Variable","Segoe UI",system-ui,sans-serif;color:#e8ecf5;font-size:12px}
+  .wintb{position:absolute;left:0;right:0;bottom:0;height:34px;background:rgba(20,22,30,.85);
+    display:flex;align-items:center;justify-content:center;gap:10px;border-top:1px solid rgba(255,255,255,.06)}
+  .wintb i{width:20px;height:20px;border-radius:5px;background:rgba(255,255,255,.18);display:block}
+  .wintb .clock{position:absolute;right:10px;font-size:10px;opacity:.8;text-align:right;line-height:1.2}
+  .glass{background:rgba(18,20,28,.82);border:1px solid rgba(255,255,255,.08)}
+  .w{display:flex;align-items:center;gap:6px;padding:0 8px;height:100%;white-space:nowrap}
+  .sep{width:1px;height:14px;background:rgba(255,255,255,.12)}
+  .logo{width:16px;height:16px;border-radius:4px;background:linear-gradient(135deg,#5b8cff,#a35bff);
+    display:grid;place-items:center;font-weight:800;font-size:10px;color:#fff}
+  .num{font-weight:600}
+  .dim{opacity:.6}
+  .meter{display:flex;flex-direction:column;line-height:1.05;font-size:10px}
+  .meter b{font-size:11px;font-weight:600}
+  .bars{display:flex;gap:1px;align-items:flex-end;height:14px}
+  .bars span{width:2px;background:#7aa2ff;border-radius:1px}
+  .dot{width:7px;height:7px;border-radius:50%;display:inline-block}
+  .run{background:#4ea1ff}
+  .ok{background:#3ccf7a}
+  .ask{background:#ffb02e;animation:p 1.2s infinite}
+  @keyframes p{50%{opacity:.35}}
+  .chip{display:flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.07);font-size:11px}
+  .green{color:#3ccf7a}
+</style>
+</head>
+<body>
+
+<div class="opt">
+  <h3>A. Barra no topo da tela</h3>
+  <div class="desk">
+    <div class="glass" style="position:absolute;top:0;left:0;right:0;height:28px;display:flex;align-items:center;justify-content:space-between;border-width:0 0 1px 0">
+      <div style="display:flex;height:100%;align-items:center">
+        <div class="w"><div class="logo">S</div><span class="num">1.284</span><span class="dim">online</span></div>
+      </div>
+      <div style="display:flex;height:100%;align-items:center">
+        <div class="w"><span class="dot run"></span>2 rodando</div>
+        <div class="w"><span class="dot ask"></span><b>1 esperando você</b></div>
+        <div class="sep"></div>
+        <div class="w">CPU <span class="num">19%</span></div>
+        <div class="w">RAM <span class="num">30 GB</span></div>
+      </div>
+    </div>
+    <div class="wintb"><i></i><i></i><i></i><i></i><i></i><div class="clock">17:27<br>18/12/2026</div></div>
+  </div>
+  <p>Faixa fina de ponta a ponta no topo, tipo a barra do Mac. Screen na esquerda, Orca e sistema na direita. O Orca mostra só a contagem por estado.</p>
+</div>
+
+<div class="opt">
+  <h3>B. Ilha flutuante no canto</h3>
+  <div class="desk">
+    <div class="glass" style="position:absolute;right:12px;bottom:44px;height:30px;border-radius:999px;display:flex;align-items:center;padding:0 6px">
+      <div class="w"><div class="logo">S</div><span class="num">1.284</span></div>
+      <div class="sep"></div>
+      <div class="w"><span class="dot run"></span>2 <span class="dot ask" style="margin-left:6px"></span>1</div>
+      <div class="sep"></div>
+      <div class="w"><div class="meter"><span class="dim">CPU</span><b>19%</b></div><div class="bars"><span style="height:4px"></span><span style="height:8px"></span><span style="height:5px"></span><span style="height:11px"></span><span style="height:6px"></span></div></div>
+      <div class="w"><div class="meter"><span class="dim">RAM</span><b>30 GB</b></div></div>
+    </div>
+    <div class="wintb"><i></i><i></i><i></i><i></i><i></i><div class="clock">17:27<br>18/12/2026</div></div>
+  </div>
+  <p>Uma pílula pequena acima da taskbar, no canto direito. Não toma faixa nenhuma da tela. Bem compacto, com o Orca só em bolinhas com número.</p>
+</div>
+
+<div class="opt">
+  <h3>C. Faixa colada em cima da taskbar</h3>
+  <div class="desk">
+    <div class="glass" style="position:absolute;left:0;right:0;bottom:34px;height:28px;display:flex;align-items:center;justify-content:space-between;border-width:1px 0 0 0">
+      <div style="display:flex;height:100%;align-items:center;gap:6px;padding-left:6px">
+        <div class="chip"><span class="dot ask"></span>Fazenda <span class="dim">· esperando você</span></div>
+        <div class="chip"><span class="dot run"></span>Bosses</div>
+        <div class="chip"><span class="dot run"></span>Enchants</div>
+        <div class="chip"><span class="dot ok"></span>Picareta <span class="green">✓</span></div>
+      </div>
+      <div style="display:flex;height:100%;align-items:center">
+        <div class="w"><div class="logo">S</div><span class="num">1.284</span><span class="dim">online</span></div>
+        <div class="sep"></div>
+        <div class="w">CPU <span class="num">19%</span></div>
+        <div class="w">RAM <span class="num">30 GB</span></div>
+      </div>
+    </div>
+    <div class="wintb"><i></i><i></i><i></i><i></i><i></i><div class="clock">17:27<br>18/12/2026</div></div>
+  </div>
+  <p>Faixa de ponta a ponta logo acima da taskbar. Cada chat do Orca vira uma etiqueta com nome e estado. Clicar abre o chat no Orca.</p>
+</div>
+
+</body>
+</html>
