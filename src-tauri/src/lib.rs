@@ -78,6 +78,16 @@ fn open_orca(app: AppHandle, state: tauri::State<State>, config: tauri::State<Co
     }
 }
 
+#[tauri::command]
+async fn reply(id: String, text: String, config: tauri::State<'_, Config>) -> Result<(), String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err("Escreva uma resposta".into());
+    }
+    let cli = orca::resolve_cli(config.orca_cli.as_deref());
+    orca::send_reply(&cli, &id, text).await
+}
+
 fn start_pollers(app: &AppHandle, config: Config) {
     let handle = app.clone();
     let interval = Duration::from_secs(config.system_poll_secs.max(1));
@@ -175,7 +185,7 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
         .manage(State::default())
         .manage(config.clone())
-        .invoke_handler(tauri::generate_handler![snapshot, open_orca])
+        .invoke_handler(tauri::generate_handler![snapshot, open_orca, reply])
         .setup(move |app| {
             let autostart = app.autolaunch();
             if !cfg!(debug_assertions) && !autostart.is_enabled().unwrap_or(false) {

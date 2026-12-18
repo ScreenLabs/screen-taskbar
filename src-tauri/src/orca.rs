@@ -181,23 +181,57 @@ pub fn resolve_cli(config_override: Option<&str>) -> String {
         .unwrap_or_else(|| "orca".into())
 }
 
-pub async fn fetch_agents_json(cli: &str) -> anyhow::Result<String> {
-    let path = std::env::temp_dir().join(format!("screen-taskbar-orca-{}.json", std::process::id()));
+async fn run_cli(cli: &str, args: &[String], tag: &str) -> anyhow::Result<(std::process::ExitStatus, String)> {
+    let path = std::env::temp_dir().join(format!("screen-taskbar-{tag}-{}.json", std::process::id()));
     let out = std::fs::File::create(&path)?;
     let mut command = tokio::process::Command::new(cli);
     command
-        .args(["agent", "list", "--json"])
+        .args(args)
         .stdin(std::process::Stdio::null())
         .stdout(out)
         .stderr(std::process::Stdio::null())
         .kill_on_drop(true);
     #[cfg(windows)]
     command.creation_flags(CREATE_NO_WINDOW);
-    let status = tokio::time::timeout(FETCH_TIMEOUT, command.status()).await??;
+    let status = tokio::time::timeout(FETCH_TIMEOUT, command.status()).await;
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let _ = std::fs::remove_file(&path);
+    Ok((status??, text))
+}
+
+pub async fn fetch_agents_json(cli: &str) -> anyhow::Result<String> {
+    let args = ["agent", "list", "--json"].map(String::from);
+    let (status, text) = run_cli(cli, &args, "orca").await?;
     if !status.success() {
         anyhow::bail!("orca exited with {status}");
     }
-    Ok(std::fs::read_to_string(&path)?)
+    Ok(text)
+}
+
+pub fn send_args(id: &str, text: &str) -> Vec<String> {
+    vec!["agent".into(), "send".into(), id.into(), text.into(), "--json".into()]
+}
+
+const INVALID_SEND: &str = "Resposta inválida do Orca";
+
+pub fn parse_send_result(json: &str) -> Result<(), String> {
+    let value: serde_json::Value = serde_json::from_str(json).map_err(|_| INVALID_SEND.to_string())?;
+    match value.get("ok").and_then(|ok| ok.as_bool()) {
+        Some(true) => Ok(()),
+        Some(false) => Err(value
+            .pointer("/error/message")
+            .and_then(|m| m.as_str())
+            .unwrap_or(INVALID_SEND)
+            .to_string()),
+        None => Err(INVALID_SEND.into()),
+    }
+}
+
+pub async fn send_reply(cli: &str, id: &str, text: &str) -> Result<(), String> {
+    match run_cli(cli, &send_args(id, text), "send").await {
+        Ok((_, json)) => parse_send_result(&json),
+        Err(_) => Err("Não consegui falar com o Orca".into()),
+    }
 }
 
 #[cfg(test)]
@@ -393,6 +427,28 @@ mod tests {
     async fn live_fetch_agents() {
         let json = fetch_agents_json(&resolve_cli(None)).await.unwrap();
         assert!(!parse_agents(&json).is_empty());
+    }
+
+    #[test]
+    fn send_args_keep_text_verbatim() {
+        let text = "a \"b\" & c\n<d>|^";
+        assert_eq!(send_args("orca_session_id:x", text), vec!["agent", "send", "orca_session_id:x", text, "--json"]);
+    }
+
+    #[test]
+    fn parse_send_ok() {
+        assert_eq!(parse_send_result(r#"{"ok":true,"result":{}}"#), Ok(()));
+    }
+
+    #[test]
+    fn parse_send_error() {
+        let json = r#"{"ok":false,"error":{"code":"agent_unknown","message":"No agent x"}}"#;
+        assert_eq!(parse_send_result(json), Err("No agent x".to_string()));
+    }
+
+    #[test]
+    fn parse_send_garbage() {
+        assert_eq!(parse_send_result("nope"), Err("Resposta inválida do Orca".to_string()));
     }
 
     #[test]
