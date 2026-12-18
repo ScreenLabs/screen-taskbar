@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body{margin:0;font-family:var(--font-sans,system-ui);color:var(--foreground,#171717);background:var(--background,#fff)}
+  .opt{margin:0 0 22px}
+  .opt h3{margin:0 0 6px;font-size:15px}
+  .opt p{margin:8px 0 0;font-size:13px;color:var(--muted-foreground,#666);line-height:1.45}
+  .frame{padding:16px;border-radius:var(--radius,10px);background:#16171c;overflow-x:auto}
+  .tb{position:relative;width:760px;height:48px;background-image:url('taskbar-print-d1.png');background-repeat:no-repeat;
+      font-family:"Segoe UI Variable","Segoe UI",sans-serif;color:#e8ecf5;font-size:12px}
+  .left{background-position:0 100%}
+  .right{background-position:-1159px 100%}
+  .w{position:absolute;top:0;height:48px;display:flex;align-items:center;gap:12px}
+  .left .w{left:150px;padding:0 10px}
+  .right .w{left:30px;padding:0 10px}
+  .grp{display:flex;align-items:center;gap:6px}
+  .icon{width:16px;height:16px}
+  .num{font-weight:600}
+  .dim{opacity:.6}
+  .meter{display:flex;flex-direction:column;line-height:1.15;font-size:11px}
+  .meter .num{font-size:12px}
+  .dot{width:7px;height:7px;border-radius:50%;display:inline-block}
+  .run{background:#4ea1ff}.ask{background:#ffb02e;animation:p 1.2s infinite}.ok{background:#3ccf7a}
+  @keyframes p{50%{opacity:.35}}
+  .chip{display:flex;align-items:center;gap:5px;padding:3px 8px;border-radius:999px;background:rgba(255,255,255,.08);font-size:11px;white-space:nowrap}
+  .sep{width:1px;height:20px;background:rgba(255,255,255,.14)}
+</style>
+</head>
+<body>
+
+<div class="opt">
+  <h3>A. Do lado esquerdo, depois do clima</h3>
+  <div class="frame"><div class="tb left">
+    <div class="w">
+      <div class="chip"><span class="dot ask"></span>Fazenda <span class="dim">· esperando você</span></div>
+      <div class="grp"><span class="dot run"></span><span class="num">2</span><span class="dot ok" style="margin-left:6px"></span><span class="num">1</span></div>
+      <span class="sep"></span>
+      <div class="grp"><img class="icon" src="favicon-c3.png"><span class="num">299</span><span class="dim">online</span></div>
+      <span class="sep"></span>
+      <div class="meter"><span class="dim">CPU</span><span class="num">19%</span></div>
+      <div class="meter"><span class="dim">RAM</span><span class="num">30 GB</span></div>
+    </div>
+  </div></div>
+  <p>Usa o espaço vazio entre o clima e os ícones do meio. Cabe mais coisa: o chat esperando você aparece com nome, os outros só em bolinha com número.</p>
+</div>
+
+<div class="opt">
+  <h3>B. Do lado direito, antes da bandeja</h3>
+  <div class="frame"><div class="tb right">
+    <div class="w">
+      <div class="grp"><span class="dot ask"></span><span class="num">1</span><span class="dot run" style="margin-left:6px"></span><span class="num">2</span><span class="dot ok" style="margin-left:6px"></span><span class="num">1</span></div>
+      <span class="sep"></span>
+      <div class="grp"><img class="icon" src="favicon-c3.png"><span class="num">299</span></div>
+      <span class="sep"></span>
+      <div class="meter"><span class="dim">CPU</span><span class="num">19%</span></div>
+      <div class="meter"><span class="dim">RAM</span><span class="num">30 GB</span></div>
+    </div>
+  </div></div>
+  <p>Fica junto da bandeja e do relógio, parecido com o print do Twitter. Espaço menor, então o Orca vira só contagem; passar o mouse mostra os nomes.</p>
+</div>
+
+</body>
+</html>

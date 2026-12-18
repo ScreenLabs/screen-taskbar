@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A 28px Tauri strip docked above the Windows taskbar showing Orca agent chips (left) and Screen online count, CPU and RAM (right).
+**Goal:** Tauri widgets drawn inside the Windows taskbar's empty left area showing Orca agent status, Screen online count, CPU and RAM. (Revised 2026-12-18: was a separate strip above the taskbar; owner rejected it after seeing it run.)
 
-**Architecture:** Rust owns all data and Windows work: four pollers (system, Screen ping, Orca CLI) push events to a vanilla-TS webview; an AppBar registration reserves the strip's space. Pure logic (varint/ping parsing, Orca chip filtering, config, unit conversion) lives in small modules with inline `#[cfg(test)]` unit tests; Win32 and UI are verified by running the app.
+**Architecture:** Rust owns all data and Windows work: four pollers (system, Screen ping, Orca CLI) push events to a vanilla-TS webview; a transparent topmost window is placed over the taskbar's left area, bounded by the Start button. Pure logic (varint/ping parsing, Orca chip filtering, config, unit conversion) lives in small modules with inline `#[cfg(test)]` unit tests; Win32 and UI are verified by running the app.
 
 **Tech Stack:** Tauri 2, Rust stable (MSVC), `tokio`, `serde`/`serde_json`, `toml`, `sysinfo`, `hickory-resolver`, `windows` crate, `tauri-plugin-autostart`; frontend Vite + TypeScript, no framework.
 
@@ -15,23 +15,24 @@
 - Source is comment-free (no `//`, `/* */`, doc comments) in Rust, TS and CSS.
 - Commits: English Conventional Commits, no `Co-Authored-By` or any AI trailer.
 - Player-facing text PT-BR: `online`, `esperando você`, `Sem título`, `CPU`, `RAM`.
-- Strip height 28px (logical), full width of the primary monitor, bottom edge, above the native taskbar.
-- Background `rgba(18,20,28,.82)`, 1px top border `rgba(255,255,255,.08)`; no `backdrop-filter`, no glow shadows; minimum font size 11px.
+- Widgets window: over the taskbar's left area on the primary monitor; left = taskbar left + 12px, height = taskbar height, right ≤ Start button left − 12px. Reserves no screen space.
+- Hidden during fullscreen apps (`SHQueryUserNotificationState` = `QUNS_BUSY`, `QUNS_RUNNING_D3D_FULL_SCREEN`, `QUNS_PRESENTATION_MODE`) and when the taskbar is not on the bottom edge.
+- Transparent background (text on the taskbar), text `#e8ecf5` 12px, labels 60% opacity, separators 1px `rgba(255,255,255,.14)` 20px; waiting pill `rgba(255,255,255,.08)`; no `backdrop-filter`, no glow shadows; minimum font size 11px.
 - Dot colors: working `#4ea1ff`, waiting `#ffb02e` (blinking, 1.2s), done `#3ccf7a` with `✓`.
 - Poll intervals: CPU/RAM 1 s, Orca 3 s, Screen 30 s. Done chips visible for 30 min.
 - Screen host `redescreen.com` (SRV `_minecraft._tcp` → `porkin.redescreen.com:25565`); fallback port 25565.
 - Orca CLI: config override, else env `ORCA_CLI_COMMAND`, else `orca`. Spawned with `CREATE_NO_WINDOW` (`0x08000000`), 5 s timeout. Local host only.
 - RAM budget: whole app incl. WebView2 processes ≤ 100 MB private working set.
 - Identifier `com.redescreen.taskbar`, product name `Screen Taskbar`, MIT license, owner `ScreenLabs`.
-- Click on a chip: no Orca route opens a specific chat (`orca://` only has `pair`, `bot`, `skills`, `plugins`), so a click brings the `Orca.exe` window to front and marks a done chip seen.
+- Click on the Orca group: no Orca route opens a specific chat (`orca://` only has `pair`, `bot`, `skills`, `plugins`), so a click brings the `Orca.exe` window to front and marks every visible done chat seen.
 
 ## Review Focus
 
 - Orca not installed / CLI errors / CLI prints non-JSON: left side empty, no console window flashes, no panic. Test in Task 4 (`parse_agents` on garbage returns empty).
 - Screen ping fails after succeeding: last value stays, rendered dimmed; never-succeeded shows `—`. Test in Task 3 (`ScreenStatus::after_failure`).
 - A chat that finished, was clicked (seen), then ran and finished again must reappear. Test in Task 4 (`seen_older_than_update_shows_again`).
-- Display scaling 125/150% and taskbar size changes: strip stays exactly above the taskbar, no gap/overlap. Covered by Task 6 manual check at two scale factors and `scaled_height` test.
-- Many chats: chips never overflow into the right group; extras collapse into `+N`. Covered by Task 8 manual check with ≥ 12 chips (`?demo` mode).
+- Display scaling 125/150% and taskbar size changes: widgets stay inside the taskbar, vertically centered, re-placed on change. Covered by Task 6 manual check and `widget_rect` tests.
+- Many apps open: the centered taskbar icons grow left; widgets must never overlap the Start button. Covered by Task 6 `fit_width` test and Task 8 drop-order check.
 
 ---
 
@@ -41,7 +42,7 @@
 package.json, vite.config.ts, tsconfig.json, index.html
 src/main.ts            event wiring, initial snapshot
 src/render.ts          DOM rendering + formatOnline/truncate/overflow
-src/styles.css         strip look (mockup C)
+src/styles.css         in-taskbar look (mockup A)
 public/screen-icon.png (copy of assets/screen-icon.png)
 src-tauri/Cargo.toml, build.rs, tauri.conf.json, capabilities/default.json, icons/
 src-tauri/src/main.rs  calls screen_taskbar_lib::run()
@@ -50,7 +51,7 @@ src-tauri/src/config.rs
 src-tauri/src/mcping.rs
 src-tauri/src/orca.rs
 src-tauri/src/system.rs
-src-tauri/src/appbar.rs
+src-tauri/src/placement.rs
 src-tauri/src/focus.rs
 LICENSE, README.md
 ```
@@ -183,22 +184,22 @@ Expected: build succeeds, exe under `src-tauri/target/debug/`.
 
 ---
 
-### Task 6: AppBar docking and focus
+### Task 6: Taskbar overlay placement and focus
 
-**Files:** Create `src-tauri/src/appbar.rs`, `src-tauri/src/focus.rs`.
+**Files:** Modify `src-tauri/src/appbar.rs` (rename to `src-tauri/src/placement.rs`), keep `src-tauri/src/focus.rs`; Cargo feature `Win32_UI_Accessibility`, `Win32_System_Com`.
 
 **Interfaces:**
-- `pub fn scaled_height(logical: u32, scale: f64) -> i32` (rounded).
-- `pub fn dock_bottom(hwnd: HWND, height_px: i32) -> windows::core::Result<RECT>`: first call `ABM_NEW` (callback message `WM_APP + 1`); each call: primary monitor rect (`MonitorFromPoint((0,0), MONITOR_DEFAULTTOPRIMARY)` + `GetMonitorInfoW`), `uEdge = ABE_BOTTOM`, rect = full monitor width, `top = bottom - height`; `ABM_QUERYPOS`, then `top = rc.bottom - height_px`; `ABM_SETPOS`; `SetWindowPos(HWND_TOPMOST, rect, SWP_NOACTIVATE)`. Returns the final rect.
-- `pub fn undock(hwnd: HWND)` (`ABM_REMOVE`).
-- `pub fn hide_from_alt_tab(hwnd: HWND)` (add `WS_EX_TOOLWINDOW`, remove `WS_EX_APPWINDOW`).
-- `focus.rs`: `pub fn bring_orca_to_front() -> bool`: `EnumWindows`, visible top-level windows with non-empty title whose process image file name (`QueryFullProcessImageNameW`) ends with `\Orca.exe` (case-insensitive); `ShowWindow(SW_RESTORE)` if iconic, `SetForegroundWindow`.
+- `pub fn scaled_height(logical: u32, scale: f64) -> i32` (kept, used for the 12px margins).
+- `pub struct Rect { pub left: i32, pub top: i32, pub right: i32, pub bottom: i32 }`
+- `pub fn widget_rect(taskbar: Rect, start_left: Option<i32>, margin: i32) -> Option<Rect>`: `None` when the taskbar is not at the monitor bottom (`taskbar.top <= 0` or width < height) ; left = `taskbar.left + margin`, right = `start_left - margin` (or `taskbar.left + taskbar width / 3` when the Start button is unknown), top/bottom = taskbar's; `None` if right − left < 40.
+- `pub fn taskbar_rect() -> Option<Rect>` (`ABM_GETTASKBARPOS`), `pub fn start_button_left() -> Option<i32>` (UI Automation: `FindWindowW("Shell_TrayWnd")` → `ElementFromHandle` → `FindFirst(TreeScope_Descendants, AutomationId == "StartButton")` → bounding rect left), `pub fn fullscreen_busy() -> bool` (`SHQueryUserNotificationState`).
+- `pub fn place(raw: isize, rect: Rect)` (`SetWindowPos(HWND_TOPMOST, …, SWP_NOACTIVATE | SWP_SHOWWINDOW)`), `pub fn keep_on_top(raw: isize)` (`SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE`), `hide_from_alt_tab` kept; AppBar register/dock/undock removed.
 
-- [ ] **Step 1: Failing test:** `scaled_height(28, 1.0) == 28`, `scaled_height(28, 1.25) == 35`, `scaled_height(28, 1.5) == 42`.
-- [ ] **Step 2:** `cargo test appbar` → FAIL; implement `scaled_height`; PASS.
-- [ ] **Step 3:** Implement docking + focus (Win32, no unit tests). In `lib.rs` setup: get `bar` window HWND, `hide_from_alt_tab`, `dock_bottom(hwnd, scaled_height(28, scale))`, show window; re-dock on `WindowEvent::ScaleFactorChanged` and every 2 s when the primary monitor rect or the returned rect changed; `undock` on exit.
-- [ ] **Step 4: Manual verify** with `npm run tauri dev`: strip sits flush above the taskbar on the primary monitor; maximizing Notepad stops above the strip; strip absent from Alt-Tab and taskbar. Change display scale 100% → 125%: strip re-docks without gap/overlap. Report results.
-- [ ] **Step 5:** `git commit -m "feat(appbar): dock strip above the taskbar"`
+- [ ] **Step 1: Failing tests** `widget_rect`: taskbar `(0,1032,1920,1080)`, start 800, margin 12 → `(12,1032,788,1080)`; start unknown → right `640`; taskbar on top `(0,0,1920,48)` → `None`; start 40 → `None`.
+- [ ] **Step 2:** `cargo test --lib placement` → FAIL; implement; PASS.
+- [ ] **Step 3:** In `lib.rs` setup: `hide_from_alt_tab`, then a loop every 500 ms: if `fullscreen_busy()` or `widget_rect` is `None` → hide; else `place` when the rect changed (Start button re-read every 2 s), otherwise `keep_on_top`. Emit `"width"` with the logical width so the UI can drop parts.
+- [ ] **Step 4: Manual verify** (`npm run tauri dev`): widgets sit inside the taskbar left area, no extra strip, maximized windows unaffected; clicking the taskbar does not hide them; opening many apps never puts widgets over the Start button; a fullscreen game hides them.
+- [ ] **Step 5:** `git commit -m "feat(placement): draw widgets inside the taskbar"`
 
 ---
 
@@ -209,7 +210,7 @@ Expected: build succeeds, exe under `src-tauri/target/debug/`.
 **Interfaces:**
 - Consumes: Tasks 2–6.
 - Produces (events, payload JSON = serde of the types above): `"system"` → `SystemStats`; `"screen"` → `ScreenStatus`; `"orca"` → `Vec<Chip>` (emitted only when changed).
-- Commands: `snapshot() -> Snapshot { system: Option<SystemStats>, screen: ScreenStatus, chips: Vec<Chip> }`; `open_chip(id: String, state: ChipState, updated_at_ms: i64)` → if `Done`, `seen.insert(id, updated_at_ms)` and re-emit `"orca"`; then `focus::bring_orca_to_front()`.
+- Commands: `snapshot() -> Snapshot { system: Option<SystemStats>, screen: ScreenStatus, chips: Vec<Chip> }`; `open_orca()` → every visible `Done` chip goes into `seen` with its `updated_at_ms`, re-emit `"orca"`, then `focus::bring_orca_to_front()`.
 - State: `Mutex<Snapshot>`, `Mutex<HashMap<String, i64>>` seen, `Config`.
 
 - [ ] **Step 1:** Spawn three `tauri::async_runtime` loops with the config intervals; system sampler lives inside its loop; Screen loop updates `ScreenStatus` via `after_success`/`after_failure`; Orca loop: `fetch_agents_json` → `parse_agents` → `visible_chips(now, seen, done_window_mins*60_000)` (fetch error → empty list).
@@ -219,18 +220,18 @@ Expected: build succeeds, exe under `src-tauri/target/debug/`.
 
 ---
 
-### Task 8: Strip UI (mockup C)
+### Task 8: In-taskbar UI (mockup A)
 
-**Files:** `index.html`, `src/main.ts`, `src/render.ts`, `src/styles.css`; copy `assets/screen-icon.png` to `public/`. Icon markup: `<img id="screen-icon" src="screen-icon.png" width="16" height="16">`, smooth downscale (default `image-rendering`); `renderScreen` sets `src` to `status.favicon` when present and different from the current one.
+**Files:** `index.html`, `src/main.ts`, `src/render.ts`, `src/styles.css`, `public/screen-icon.png`.
 
 **Interfaces:**
-- Consumes: events and commands from Task 7.
-- `render.ts`: `formatOnline(n: number | null): string` (`Intl.NumberFormat("pt-BR")`, `1284 → "1.284"`, `null → "—"`); `truncate(title: string, max = 18): string` (ellipsis `…`); `renderChips(el, chips)`, `renderScreen(el, status)`, `renderSystem(el, stats)` update only changed text/attributes; `fitChips(container)` hides trailing chips that overflow and shows a `+N` chip.
+- Consumes: events `system`, `screen`, `orca`, `width`; commands `snapshot`, `open_orca`.
+- `render.ts`: `formatOnline(n: number | null): string` (`pt-BR`, `null → "—"`), `truncate(title, max = 18)`, `orcaSummary(chips) -> { pill: Chip | null, waiting: number, working: number, done: number }` (pill = most recent waiting; `waiting` counts the others), `renderOrca`, `renderScreen` (swaps icon `src` to `status.favicon`), `renderSystem`, `applyFit(root)` hides parts in the drop order until `scrollWidth <= clientWidth`: pill → word "online" → RAM → CPU.
 
-- [ ] **Step 1:** Markup/CSS per Global Constraints and mockup C: left `#chips`, right `#screen` (icon 16px, bold count, dim `online`, dimmed whole group when `stale`), separator, `CPU 19%`, `RAM 30 GB`. Font `"Segoe UI Variable", "Segoe UI", sans-serif` 12px; chip 11px+, pill, `rgba(255,255,255,.07)`; waiting chip text `Nome · esperando você`; done chip `Nome ✓`. Body transparent, strip fills window.
-- [ ] **Step 2:** `main.ts`: `invoke("snapshot")` on load, then `listen` the three events; chip click → `invoke("open_chip", {id, state, updatedAtMs})`. `?demo` query (dev only) renders 14 fake chips for the overflow check.
-- [ ] **Step 3: Verify:** `npm run build` (tsc + vite) passes; `npm run tauri dev`: compare side by side with option C of the mockup; with `?demo` chips end in `+N` and never touch the right group; Screen count matches `cargo test mcping -- --ignored` order of magnitude; amber chip blinks; clicking a done chip brings Orca to front and the chip disappears.
-- [ ] **Step 4:** `git commit -m "feat(ui): render strip like mockup c"`
+- [ ] **Step 1:** Markup/CSS per Global Constraints and mockup A (`docs/superpowers/specs/assets/2026-12-18-in-taskbar-mockup.html`): `#orca` (pill + dot counts, zero counts hidden, `title` attribute lists `Nome — estado` per chip), sep, `#screen` (icon 16px, bold count, dim `online`, 50% opacity when `stale`), sep, CPU and RAM as two-line meters (dim label 11px above semibold value 12px). Body and root transparent, vertically centered in the taskbar height.
+- [ ] **Step 2:** `main.ts`: `snapshot` on load, `listen` the events, `#orca` click → `invoke("open_orca")`, `applyFit` on every render and on `width`/`resize`. `?demo` (dev only) renders 3 waiting, 5 working, 2 done.
+- [ ] **Step 3: Verify:** `npm run build` passes; `npm run tauri dev` over the real taskbar: matches mockup A, text readable on the taskbar, amber dot blinks, click brings Orca to front and done count drops to zero, shrinking space (open many apps) drops parts in the stated order.
+- [ ] **Step 4:** `git commit -m "feat(ui): render widgets inside the taskbar"`
 
 ---
 
@@ -242,5 +243,5 @@ Expected: build succeeds, exe under `src-tauri/target/debug/`.
 - [ ] **Step 2: RAM budget:** run the release exe 2 min, then in PowerShell sum private working set of `screen-taskbar.exe` and its `msedgewebview2.exe` children:
   `Get-CimInstance Win32_Process | ? { $_.Name -eq 'screen-taskbar.exe' -or ($_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -match 'com.redescreen.taskbar') } | % { (Get-Process -Id $_.ProcessId).PrivateMemorySize64 } | Measure -Sum`
   Expected: ≤ 100 MB. If above, report the number and the top process; do not tune blindly.
-- [ ] **Step 3:** Reboot or sign out/in → strip starts by itself (autostart).
+- [ ] **Step 3:** Reboot or sign out/in → widgets start by themselves (autostart).
 - [ ] **Step 4:** `git commit -m "docs: build and usage instructions"`
