@@ -7,7 +7,7 @@ mod panel;
 mod placement;
 mod system;
 
-use config::Config;
+use config::{Config, Show};
 use mcping::ScreenStatus;
 use orca::{Chip, ChipState};
 use panel::PanelKind;
@@ -29,6 +29,7 @@ struct Snapshot {
     screen: ScreenStatus,
     chips: Vec<Chip>,
     media: Option<media::MediaInfo>,
+    show: Show,
 }
 
 #[derive(Default)]
@@ -37,6 +38,11 @@ struct State {
     seen: Mutex<HashMap<String, i64>>,
     agents: Mutex<Vec<orca::Agent>>,
     panel: Mutex<panel::PanelRuntime>,
+    settings: Mutex<Config>,
+}
+
+fn settings(app: &AppHandle) -> Config {
+    app.state::<State>().settings.lock().unwrap().clone()
 }
 
 fn now_ms() -> i64 {
@@ -97,7 +103,7 @@ fn start_media(app: &AppHandle) {
     std::thread::spawn(move || {
         let mut last: Option<media::MediaInfo> = None;
         loop {
-            let now = media::current();
+            let now = if settings(&handle).show.media { media::current() } else { None };
             if now != last {
                 handle.state::<State>().snapshot.lock().unwrap().media = now.clone();
                 let _ = handle.emit("media", now.clone());
@@ -106,6 +112,75 @@ fn start_media(app: &AppHandle) {
             std::thread::sleep(Duration::from_secs(1));
         }
     });
+}
+
+const MENU_ORCA: &str = "orca";
+const MENU_SCREEN: &str = "screen";
+const MENU_SYSTEM: &str = "system";
+const MENU_MEDIA: &str = "media";
+const MENU_NOTIFICATIONS: &str = "notifications";
+const MENU_AUTOSTART: &str = "autostart";
+const MENU_QUIT: &str = "quit";
+
+#[tauri::command]
+fn show_menu(app: AppHandle) -> Result<(), String> {
+    use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
+    let current = settings(&app);
+    let check = |id: &str, label: &str, on: bool| CheckMenuItem::with_id(&app, id, label, true, on, None::<&str>);
+    let build = || -> tauri::Result<Menu<tauri::Wry>> {
+        Menu::with_items(
+            &app,
+            &[
+                &check(MENU_ORCA, "Orca", current.show.orca)?,
+                &check(MENU_SCREEN, "Screen", current.show.screen)?,
+                &check(MENU_SYSTEM, "CPU e RAM", current.show.system)?,
+                &check(MENU_MEDIA, "Música", current.show.media)?,
+                &PredefinedMenuItem::separator(&app)?,
+                &check(MENU_NOTIFICATIONS, "Notificações", current.notifications)?,
+                &check(MENU_AUTOSTART, "Iniciar com o Windows", current.autostart)?,
+                &PredefinedMenuItem::separator(&app)?,
+                &MenuItem::with_id(&app, MENU_QUIT, "Sair", true, None::<&str>)?,
+            ],
+        )
+    };
+    let menu = build().map_err(|e| e.to_string())?;
+    let bar = app.get_webview_window("bar").ok_or("sem barra")?;
+    bar.popup_menu(&menu).map_err(|e| e.to_string())
+}
+
+fn apply_autostart(app: &AppHandle, on: bool) {
+    if cfg!(debug_assertions) {
+        return;
+    }
+    let autostart = app.autolaunch();
+    let _ = if on { autostart.enable() } else { autostart.disable() };
+}
+
+fn on_menu(app: &AppHandle, id: &str) {
+    if id == MENU_QUIT {
+        app.exit(0);
+        return;
+    }
+    let updated = {
+        let state = app.state::<State>();
+        let mut config = state.settings.lock().unwrap();
+        match id {
+            MENU_ORCA => config.show.orca = !config.show.orca,
+            MENU_SCREEN => config.show.screen = !config.show.screen,
+            MENU_SYSTEM => config.show.system = !config.show.system,
+            MENU_MEDIA => config.show.media = !config.show.media,
+            MENU_NOTIFICATIONS => config.notifications = !config.notifications,
+            MENU_AUTOSTART => config.autostart = !config.autostart,
+            _ => return,
+        }
+        config.clone()
+    };
+    let _ = config::save(&config::config_path(), &updated);
+    if id == MENU_AUTOSTART {
+        apply_autostart(app, updated.autostart);
+    }
+    app.state::<State>().snapshot.lock().unwrap().show = updated.show;
+    let _ = app.emit("settings", updated.show);
 }
 
 #[tauri::command]
@@ -231,6 +306,9 @@ fn start_pollers(app: &AppHandle, config: Config) {
         let mut tick: u64 = 0;
         loop {
             tokio::time::sleep(interval).await;
+            if !settings(&handle).show.system {
+                continue;
+            }
             tick += 1;
             let system_open = handle.state::<State>().panel.lock().unwrap().kind == Some(PanelKind::System);
             if system_open && tick % 2 == 0 {
@@ -248,6 +326,10 @@ fn start_pollers(app: &AppHandle, config: Config) {
     let interval = Duration::from_secs(config.screen_poll_secs.max(5));
     tauri::async_runtime::spawn(async move {
         loop {
+            if !settings(&handle).show.screen {
+                tokio::time::sleep(interval).await;
+                continue;
+            }
             let result = mcping::ping_status(&host, Duration::from_secs(5)).await;
             let status = {
                 let state = handle.state::<State>();
@@ -269,10 +351,19 @@ fn start_pollers(app: &AppHandle, config: Config) {
     tauri::async_runtime::spawn(async move {
         let mut previous: Option<Vec<orca::Agent>> = None;
         loop {
+            let current = settings(&handle);
+            if !current.show.orca {
+                previous = None;
+                tokio::time::sleep(interval).await;
+                continue;
+            }
             let agents = match orca::fetch_agents_json(&cli).await {
                 Ok(json) => {
                     let agents = orca::parse_agents(&json);
-                    notify(&handle, orca::transitions(previous.as_deref(), &agents));
+                    let notices = orca::transitions(previous.as_deref(), &agents);
+                    if current.notifications {
+                        notify(&handle, notices);
+                    }
                     previous = Some(agents.clone());
                     agents
                 }
@@ -330,14 +421,16 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
         .plugin(tauri_plugin_notification::init())
-        .manage(State::default())
+        .manage(State {
+            settings: Mutex::new(config.clone()),
+            snapshot: Mutex::new(Snapshot { show: config.show, ..Default::default() }),
+            ..Default::default()
+        })
+        .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
         .manage(config.clone())
-        .invoke_handler(tauri::generate_handler![snapshot, open_orca, reply, toggle_panel, panel_height, hide_panel, media_control])
+        .invoke_handler(tauri::generate_handler![snapshot, open_orca, reply, toggle_panel, panel_height, hide_panel, media_control, show_menu])
         .setup(move |app| {
-            let autostart = app.autolaunch();
-            if !cfg!(debug_assertions) && !autostart.is_enabled().unwrap_or(false) {
-                let _ = autostart.enable();
-            }
+            apply_autostart(app.handle(), config.autostart);
             start_pollers(app.handle(), config.clone());
             start_media(app.handle());
             if let Some(window) = app.get_webview_window("bar") {

@@ -142,7 +142,26 @@ export function renderOrca(root: HTMLElement, chips: Chip[], nowMs: number) {
 }
 
 function shown(el: Element): boolean {
-  return !(el as HTMLElement).hidden && !el.hasAttribute("data-dropped");
+  return !(el as HTMLElement).hidden && !el.hasAttribute("data-dropped") && !el.hasAttribute("data-off");
+}
+
+export interface Show {
+  orca: boolean;
+  screen: boolean;
+  system: boolean;
+  media: boolean;
+}
+
+const showGroups: [keyof Show, string[]][] = [
+  ["orca", ["#orca"]],
+  ["screen", ["#screen"]],
+  ["system", ["#cpu-meter", "#ram-meter"]],
+  ["media", ["#media"]],
+];
+
+export function applyShow(root: HTMLElement, show: Show) {
+  for (const [key, selectors] of showGroups)
+    for (const selector of selectors) root.querySelector(selector)?.toggleAttribute("data-off", !show[key]);
 }
 
 function updateLeads(orca: HTMLElement) {

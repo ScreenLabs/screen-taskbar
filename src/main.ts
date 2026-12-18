@@ -1,12 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { Chip, MediaInfo, ScreenStatus, SystemStats, applyFit, renderMedia, renderOrca, renderScreen, renderSystem } from "./render";
+import { Chip, MediaInfo, ScreenStatus, Show, SystemStats, applyFit, applyShow, renderMedia, renderOrca, renderScreen, renderSystem } from "./render";
 
 interface Snapshot {
   system: SystemStats | null;
   screen: ScreenStatus;
   chips: Chip[];
   media: MediaInfo | null;
+  show: Show;
 }
 
 const root = document.getElementById("widgets")!;
@@ -51,6 +52,7 @@ async function start() {
   const snapshot = await invoke<Snapshot>("snapshot");
   if (snapshot.system) renderSystem(root, snapshot.system);
   renderScreen(screenEl, snapshot.screen);
+  applyShow(root, snapshot.show);
   renderMedia(mediaEl, snapshot.media);
   showChips(demo ? demoChips() : snapshot.chips);
 
@@ -62,6 +64,14 @@ async function start() {
   if (!demo)
     await listen<Chip[]>("orca", (e) => showChips(e.payload));
   setInterval(() => showChips(chips), 30_000);
+  await listen<Show>("settings", (e) => {
+    applyShow(root, e.payload);
+    fit();
+  });
+  document.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    invoke("show_menu");
+  });
   await listen<MediaInfo | null>("media", (e) => {
     renderMedia(mediaEl, e.payload);
     fit();

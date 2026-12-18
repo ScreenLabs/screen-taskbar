@@ -230,6 +230,7 @@ async function start() {
   await getCurrentWindow().onFocusChanged(({ payload: focused }) => {
     if (!focused) closePanel();
   });
+  document.addEventListener("contextmenu", (event) => event.preventDefault());
   window.addEventListener("keydown", (event) => {
     if (event.key === "Escape") closePanel();
   });

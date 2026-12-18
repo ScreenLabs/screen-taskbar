@@ -22,7 +22,8 @@ body {
 }
 
 [hidden],
-[data-dropped] {
+[data-dropped],
+[data-off] {
   display: none !important;
 }
 

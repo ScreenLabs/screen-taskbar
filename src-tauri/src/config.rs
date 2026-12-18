@@ -10,6 +10,24 @@ pub struct Config {
     pub system_poll_secs: u64,
     pub done_window_mins: u64,
     pub orca_cli: Option<String>,
+    pub notifications: bool,
+    pub autostart: bool,
+    pub show: Show,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Show {
+    pub orca: bool,
+    pub screen: bool,
+    pub system: bool,
+    pub media: bool,
+}
+
+impl Default for Show {
+    fn default() -> Self {
+        Self { orca: true, screen: true, system: true, media: true }
+    }
 }
 
 impl Default for Config {
@@ -21,6 +39,9 @@ impl Default for Config {
             system_poll_secs: 1,
             done_window_mins: 30,
             orca_cli: None,
+            notifications: true,
+            autostart: true,
+            show: Show::default(),
         }
     }
 }
@@ -45,6 +66,14 @@ pub fn load(path: &Path) -> Config {
         }
         Err(_) => Config::default(),
     }
+}
+
+pub fn save(path: &Path, config: &Config) -> anyhow::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(path, toml::to_string(config)?)?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -87,5 +116,32 @@ mod tests {
         let config = load(&path);
         assert_eq!(config, Config::default());
         assert_eq!(fs::read_to_string(&path).unwrap(), "{{nope");
+    }
+
+    #[test]
+    fn defaults_show_everything() {
+        let config = Config::default();
+        assert_eq!(config.show, Show { orca: true, screen: true, system: true, media: true });
+        assert!(config.notifications);
+        assert!(config.autostart);
+    }
+
+    #[test]
+    fn partial_show_keeps_others() {
+        let path = temp_file("config.toml");
+        fs::write(&path, "[show]\nmedia = false\n").unwrap();
+        let config = load(&path);
+        assert_eq!(config.show, Show { orca: true, screen: true, system: true, media: false });
+        assert!(config.notifications);
+    }
+
+    #[test]
+    fn save_round_trips() {
+        let path = temp_file("config.toml");
+        let mut config = Config::default();
+        config.show.orca = false;
+        config.notifications = false;
+        save(&path, &config).unwrap();
+        assert_eq!(load(&path), config);
     }
 }
