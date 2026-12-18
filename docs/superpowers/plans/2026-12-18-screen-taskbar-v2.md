@@ -293,3 +293,38 @@
   - `git status` shows no key file.
 - [ ] **Step 5:** Run `git grep -n -I -E "PRIVATE|untrusted comment: rsign encrypted"`. Expected: no hit, since only the public key is in the repo.
 - [ ] **Step 6:** Commit `feat(release): auto-update from github releases`. Tagging `v0.2.0` happens only after merge and with the owner's OK.
+
+### Task 10: Panel created on demand
+
+**Files:** `src-tauri/tauri.conf.json` (panel window `"create": false`), `src-tauri/src/lib.rs`, `src/panel.ts`.
+
+- `toggle_panel` becomes `async`. When the `panel` window does not exist it builds it with `WebviewWindowBuilder::from_config` from the `panel` entry of the app config.
+- New command `panel_kind() -> Option<PanelKind>`. The panel calls it on load, because a `panel-kind` event sent before the page loads is lost.
+- `hide_panel_window` destroys the window instead of hiding it.
+- Verify: the private memory of the app's process tree drops with the panel closed compared with before. Opening and closing still work.
+- Commit `perf(ui): create the panel only while it is open`.
+
+### Task 11: Music panel
+
+**Files:** `src-tauri/src/media.rs`, `src-tauri/src/panel.rs` (`PanelKind::Media`), `src-tauri/src/lib.rs`, `src-tauri/Cargo.toml` (windows `Storage_Streams`), `src/panel.ts`, `src/panel.css`, `src/render.ts`, `src/main.ts`, `index.html`.
+
+**Pure functions, each with a test:**
+- `media::app_name(aumid: &str) -> String`: takes the part after the last `!`, strips `.exe` and uppercases the first letter. `"SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"` gives `"Spotify"`, `"chrome.exe"` gives `"Chrome"`.
+- `media::datetime_to_unix_ms(ticks: i64) -> i64`: computes `(ticks - 116_444_736_000_000_000) / 10_000`.
+- `media::progress_ms(position_ms: u64, end_ms: u64, updated_ms: i64, now_ms: i64, playing: bool) -> u64`.
+  - Paused: returns `position_ms`.
+  - Playing: returns `position_ms` plus the time since `updated_ms`, capped at `end_ms` when `end_ms > 0`.
+- TS `formatClock(ms)`: `185000` gives `"3:05"`, `3_725_000` gives `"1:02:05"`.
+
+**Runtime:**
+- `media::details() -> Option<MediaDetails { title, artist, album, app, playing, positionMs, durationMs, art: Option<String> }>`.
+- `art` is a `data:image/...;base64,` URL read from `Thumbnail()`. It is cached by title + artist, so it is read once per track.
+- While the Media panel is open, the 1 s media thread also emits `media-details` to the panel.
+
+**Bar and panel:**
+- Clicking `.note` or `#media-title` toggles `media`. Buttons keep their own action and stop propagation.
+- The panel buttons call `media_control`.
+
+**Verify:** run `cargo test --lib`, `npm test` and `npm run build`. Check `live_media_details` (ignored) with music playing.
+
+**Commit:** `feat(media): music panel with art and progress`.

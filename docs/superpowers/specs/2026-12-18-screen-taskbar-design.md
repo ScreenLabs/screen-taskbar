@@ -165,3 +165,10 @@ Revised 2026-12-18. The owner found the colored dots unintuitive ("muito pouco i
 - How the panel window is positioned and shown without stealing focus from the bar's non-activating window, and how blur-to-close is detected.
 - Grouping key and display name for processes (file description vs exe name).
 - Updater check interval details, error handling when offline (silent).
+
+### v2.1 — music panel and on-demand panel (owner, 2026-12-18)
+
+- Clicking the music title or note opens a third panel kind, **Música**, in the same flyout: album art (96 px, rounded) on the left; full title (up to 2 lines), artist, album and the source app ("Spotify", "Chrome") on the right; a thin progress bar with `m:ss` elapsed and total; large previous / play-pause / next buttons. It follows track changes live. With no media session it shows "Nada tocando". This replaces the v2 non-goal "album art".
+- The three transport buttons in the bar keep working without opening the panel.
+- RAM (owner picked): the panel window is created when it opens and destroyed when it closes, so a closed panel costs no memory. Opening takes a fraction of a second longer.
+- The 0.2.0 release is published only after the owner tests the installed build.
