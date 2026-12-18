@@ -20,6 +20,7 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_notification::NotificationExt;
 
 const MARGIN: u32 = 12;
+const TOP_PROCESSES: usize = 5;
 
 #[derive(Clone, Default, Serialize)]
 struct Snapshot {
@@ -204,8 +205,15 @@ fn start_pollers(app: &AppHandle, config: Config) {
         let Ok(mut sampler) = system::SystemSampler::new() else {
             return;
         };
+        let mut tick: u64 = 0;
         loop {
             tokio::time::sleep(interval).await;
+            tick += 1;
+            let system_open = handle.state::<State>().panel.lock().unwrap().kind == Some(PanelKind::System);
+            if system_open && tick % 2 == 0 {
+                let top = system::top_processes(&sampler.processes(), TOP_PROCESSES);
+                let _ = handle.emit_to("panel", "processes", top);
+            }
             let stats = sampler.sample();
             handle.state::<State>().snapshot.lock().unwrap().system = Some(stats.clone());
             let _ = handle.emit("system", stats);

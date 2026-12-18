@@ -32,7 +32,8 @@ body {
   gap: 8px;
 }
 
-#orca {
+#orca,
+.clickable {
   cursor: pointer;
 }
 

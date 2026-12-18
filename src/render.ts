@@ -36,6 +36,24 @@ export interface Indicator {
 
 const numberFormat = new Intl.NumberFormat("pt-BR");
 
+export interface ProcRow {
+  name: string;
+  count: number;
+  cpuPercent: number;
+  memoryMb: number;
+}
+
+export interface TopProcesses {
+  cpu: ProcRow[];
+  memory: ProcRow[];
+}
+
+const gbFormat = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+export function formatMemory(mb: number): string {
+  return mb < 1024 ? `${mb} MB` : `${gbFormat.format(mb / 1024)} GB`;
+}
+
 export function formatOnline(n: number | null): string {
   return n === null ? "—" : numberFormat.format(n);
 }

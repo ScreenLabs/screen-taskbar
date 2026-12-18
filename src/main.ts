@@ -60,6 +60,9 @@ async function start() {
     await listen<Chip[]>("orca", (e) => showChips(e.payload));
   setInterval(() => showChips(chips), 30_000);
   orcaEl.addEventListener("click", () => togglePanel("orca", orcaEl));
+  const cpuEl = document.getElementById("cpu-meter")!;
+  for (const meter of [cpuEl, document.getElementById("ram-meter")!])
+    meter.addEventListener("click", () => togglePanel("system", cpuEl));
   window.addEventListener("resize", fit);
 }
 

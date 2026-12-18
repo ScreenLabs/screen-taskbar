@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Chip, OVERDUE_MS, panelSections, rowTime } from "./render";
+import { Chip, OVERDUE_MS, ProcRow, TopProcesses, formatMemory, panelSections, rowTime } from "./render";
 
 type PanelKind = "orca" | "system";
 type ReplyMode = "reply" | "hint" | "none";
@@ -177,17 +177,51 @@ function renderOrca() {
   reportHeight();
 }
 
+function processList(title: string, rows: ProcRow[], value: (row: ProcRow) => string): HTMLElement[] {
+  const heading = el("h4");
+  heading.textContent = title;
+  return [
+    heading,
+    ...rows.map((row) => {
+      const line = el("div", "proc");
+      const name = el("span", "proc-name");
+      name.textContent = row.count > 1 ? `${row.name} (${row.count})` : row.name;
+      const amount = el("span", "proc-value");
+      amount.textContent = value(row);
+      line.append(name, amount);
+      return line;
+    }),
+  ];
+}
+
+function renderSystem(top: TopProcesses | null) {
+  if (!top) {
+    const loading = el("div", "empty");
+    loading.textContent = "Medindo…";
+    systemView.replaceChildren(loading);
+  } else {
+    systemView.replaceChildren(
+      ...processList("CPU", top.cpu, (row) => `${Math.round(row.cpuPercent)}%`),
+      ...processList("Memória", top.memory, (row) => formatMemory(row.memoryMb)),
+    );
+  }
+  reportHeight();
+}
+
 function show(next: PanelKind) {
   kind = next;
   orcaView.hidden = kind !== "orca";
   systemView.hidden = kind !== "system";
   if (kind === "orca") renderOrca();
-  else reportHeight();
+  else renderSystem(null);
 }
 
 async function start() {
   const snapshot = await invoke<Snapshot>("snapshot");
   chips = snapshot.chips;
+  await listen<TopProcesses>("processes", (event) => {
+    if (kind === "system") renderSystem(event.payload);
+  });
   await listen<PanelKind>("panel-kind", (event) => show(event.payload));
   await listen<Chip[]>("orca", (event) => {
     chips = event.payload;

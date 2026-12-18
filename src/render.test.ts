@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Chip, ChipState, OVERDUE_MS, ago, indicator, panelSections, rowTime, truncate } from "./render";
+import { Chip, ChipState, OVERDUE_MS, ago, formatMemory, indicator, panelSections, rowTime, truncate } from "./render";
 
 function chip(state: ChipState, updatedAtMs: number, id = `${state}-${updatedAtMs}`): Chip {
   return {
@@ -71,5 +71,12 @@ describe("rowTime", () => {
     expect(rowTime(chip("waiting", NOW - 30_000), NOW)).toBe("agora");
     expect(rowTime(chip("waiting", NOW - 12 * 60_000), NOW)).toBe("esperando há 12 min");
     expect(rowTime(chip("working", NOW - 2 * 60_000), NOW)).toBe("2 min");
+  });
+});
+
+describe("formatMemory", () => {
+  it("uses MB below a gigabyte and pt-BR GB above", () => {
+    expect(formatMemory(512)).toBe("512 MB");
+    expect(formatMemory(1843)).toBe("1,8 GB");
   });
 });
