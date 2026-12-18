@@ -9,12 +9,24 @@ pub enum ChipState {
     Done,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AgentKind {
+    Chat,
+    Terminal,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Agent {
     pub id: String,
     pub title: String,
     pub state: ChipState,
     pub updated_at_ms: i64,
+    pub kind: AgentKind,
+    pub blocked: bool,
+    pub repo: String,
+    pub workspace: String,
+    pub last_message: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -24,9 +36,28 @@ pub struct Chip {
     pub title: String,
     pub state: ChipState,
     pub updated_at_ms: i64,
+    pub kind: AgentKind,
+    pub repo: String,
+    pub workspace: String,
+    pub last_message: String,
+    pub can_reply: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoticeKind {
+    Waiting,
+    Done,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Notice {
+    pub kind: NoticeKind,
+    pub title: String,
+    pub body: String,
 }
 
 const NO_TITLE: &str = "Sem título";
+const NOTICE_BODY_CHARS: usize = 120;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const FETCH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
@@ -49,11 +80,18 @@ pub fn parse_agents(json: &str) -> Vec<Agent> {
     agents
         .iter()
         .filter_map(|agent| {
+            let text = |key: &str| agent.get(key).and_then(|v| v.as_str()).unwrap_or_default().to_string();
+            let raw_state = agent.get("state")?.as_str()?;
             Some(Agent {
                 id: agent.get("orcaSessionId")?.as_str()?.to_string(),
-                title: agent.get("title").and_then(|t| t.as_str()).unwrap_or_default().to_string(),
-                state: map_state(agent.get("state")?.as_str()?)?,
+                title: text("title"),
+                state: map_state(raw_state)?,
                 updated_at_ms: agent.get("updatedAt").and_then(|u| u.as_i64()).unwrap_or_default(),
+                kind: if text("kind") == "terminal" { AgentKind::Terminal } else { AgentKind::Chat },
+                blocked: raw_state == "blocked",
+                repo: text("repo"),
+                workspace: text("workspace"),
+                last_message: text("lastAssistantMessage"),
             })
         })
         .collect()
@@ -82,13 +120,58 @@ pub fn visible_chips(
         })
         .map(|agent| Chip {
             id: agent.id.clone(),
-            title: if agent.title.trim().is_empty() { NO_TITLE.into() } else { agent.title.trim().into() },
+            title: display_title(&agent.title),
             state: agent.state,
             updated_at_ms: agent.updated_at_ms,
+            kind: agent.kind,
+            repo: agent.repo.clone(),
+            workspace: agent.workspace.clone(),
+            last_message: agent.last_message.clone(),
+            can_reply: agent.kind == AgentKind::Chat && agent.state == ChipState::Waiting && !agent.blocked,
         })
         .collect();
     chips.sort_by(|a, b| rank(a.state).cmp(&rank(b.state)).then(b.updated_at_ms.cmp(&a.updated_at_ms)));
     chips
+}
+
+fn display_title(title: &str) -> String {
+    let title = title.trim();
+    if title.is_empty() { NO_TITLE.into() } else { title.into() }
+}
+
+pub fn notice_body(message: &str) -> String {
+    let message = message.trim();
+    if message.chars().count() <= NOTICE_BODY_CHARS {
+        return message.to_string();
+    }
+    let cut: String = message.chars().take(NOTICE_BODY_CHARS).collect();
+    format!("{cut}…")
+}
+
+pub fn transitions(previous: Option<&[Agent]>, next: &[Agent]) -> Vec<Notice> {
+    let Some(previous) = previous else {
+        return Vec::new();
+    };
+    next.iter()
+        .filter_map(|agent| {
+            let before = previous.iter().find(|p| p.id == agent.id).map(|p| p.state);
+            let title = display_title(&agent.title);
+            match (before, agent.state) {
+                (Some(ChipState::Waiting), ChipState::Waiting) => None,
+                (_, ChipState::Waiting) => Some(Notice {
+                    kind: NoticeKind::Waiting,
+                    title: format!("{title} precisa de você"),
+                    body: notice_body(&agent.last_message),
+                }),
+                (Some(state), ChipState::Done) if state != ChipState::Done => Some(Notice {
+                    kind: NoticeKind::Done,
+                    title: format!("{title} terminou"),
+                    body: String::new(),
+                }),
+                _ => None,
+            }
+        })
+        .collect()
 }
 
 pub fn resolve_cli(config_override: Option<&str>) -> String {
@@ -142,7 +225,92 @@ mod tests {
     }
 
     fn agent(id: &str, title: &str, state: ChipState, updated_at_ms: i64) -> Agent {
-        Agent { id: id.into(), title: title.into(), state, updated_at_ms }
+        Agent {
+            id: id.into(),
+            title: title.into(),
+            state,
+            updated_at_ms,
+            kind: AgentKind::Chat,
+            blocked: false,
+            repo: String::new(),
+            workspace: String::new(),
+            last_message: String::new(),
+        }
+    }
+
+    fn one(json_agent: &str) -> Agent {
+        parse_agents(&format!(r#"{{"result":{{"agents":[{json_agent}]}}}}"#)).remove(0)
+    }
+
+    fn chip_of(agent: Agent) -> Chip {
+        visible_chips(&[agent], NOW, &HashMap::new(), WINDOW).remove(0)
+    }
+
+    #[test]
+    fn parse_reads_details() {
+        let full = one(
+            r#"{"orcaSessionId":"a","kind":"chat","state":"working","title":"T","repo":"r","workspace":"w","lastAssistantMessage":"m","updatedAt":1}"#,
+        );
+        assert_eq!((full.kind, full.repo.as_str(), full.workspace.as_str(), full.last_message.as_str()), (AgentKind::Chat, "r", "w", "m"));
+        let bare = one(r#"{"orcaSessionId":"a","state":"working"}"#);
+        assert_eq!((bare.kind, bare.repo.as_str(), bare.workspace.as_str(), bare.last_message.as_str()), (AgentKind::Chat, "", "", ""));
+        assert_eq!(one(r#"{"orcaSessionId":"a","kind":"terminal","state":"working"}"#).kind, AgentKind::Terminal);
+    }
+
+    #[test]
+    fn can_reply_only_for_waiting_chat() {
+        assert!(chip_of(one(r#"{"orcaSessionId":"a","kind":"chat","state":"waiting","updatedAt":1}"#)).can_reply);
+        assert!(!chip_of(one(r#"{"orcaSessionId":"a","kind":"chat","state":"blocked","updatedAt":1}"#)).can_reply);
+        assert!(!chip_of(one(r#"{"orcaSessionId":"a","kind":"terminal","state":"waiting","updatedAt":1}"#)).can_reply);
+        assert!(!chip_of(one(r#"{"orcaSessionId":"a","kind":"chat","state":"working","updatedAt":1}"#)).can_reply);
+    }
+
+    #[test]
+    fn transitions_none_without_previous() {
+        assert!(transitions(None, &[agent("a", "Loja", ChipState::Waiting, NOW)]).is_empty());
+    }
+
+    #[test]
+    fn transitions_working_to_waiting() {
+        let before = [agent("a", "Loja", ChipState::Working, NOW)];
+        let mut now = agent("a", "Loja", ChipState::Waiting, NOW);
+        now.last_message = "A ou B?".into();
+        let notices = transitions(Some(&before), &[now]);
+        assert_eq!(notices, vec![Notice { kind: NoticeKind::Waiting, title: "Loja precisa de você".into(), body: "A ou B?".into() }]);
+    }
+
+    #[test]
+    fn transitions_new_agent_waiting() {
+        let notices = transitions(Some(&[]), &[agent("a", "Loja", ChipState::Waiting, NOW)]);
+        assert_eq!(notices.len(), 1);
+        assert_eq!(notices[0].kind, NoticeKind::Waiting);
+    }
+
+    #[test]
+    fn transitions_waiting_stays_quiet() {
+        let before = [agent("a", "Loja", ChipState::Waiting, NOW)];
+        assert!(transitions(Some(&before), &[agent("a", "Loja", ChipState::Waiting, NOW + 1)]).is_empty());
+    }
+
+    #[test]
+    fn transitions_working_to_done() {
+        let before = [agent("a", "Loja", ChipState::Working, NOW)];
+        let notices = transitions(Some(&before), &[agent("a", "Loja", ChipState::Done, NOW)]);
+        assert_eq!(notices, vec![Notice { kind: NoticeKind::Done, title: "Loja terminou".into(), body: String::new() }]);
+        assert!(transitions(Some(&[]), &[agent("b", "Nova", ChipState::Done, NOW)]).is_empty());
+    }
+
+    #[test]
+    fn transitions_empty_title_is_sem_titulo() {
+        let notices = transitions(Some(&[]), &[agent("a", " ", ChipState::Waiting, NOW)]);
+        assert_eq!(notices[0].title, "Sem título precisa de você");
+    }
+
+    #[test]
+    fn notice_body_cut_on_char_boundary() {
+        let long = "é".repeat(130);
+        assert_eq!(notice_body(&long), format!("{}…", "é".repeat(120)));
+        assert_eq!(notice_body("curto"), "curto");
     }
 
     #[test]
