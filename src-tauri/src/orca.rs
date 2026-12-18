@@ -181,8 +181,22 @@ pub fn resolve_cli(config_override: Option<&str>) -> String {
         .unwrap_or_else(|| "orca".into())
 }
 
+static CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub fn temp_path(tag: &str) -> std::path::PathBuf {
+    let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    std::env::temp_dir().join(format!("screen-taskbar-{tag}-{}-{call}.json", std::process::id()))
+}
+
+pub fn next_previous(previous: Option<Vec<Agent>>, agents: Vec<Agent>) -> Option<Vec<Agent>> {
+    match previous {
+        Some(previous) if agents.is_empty() && !previous.is_empty() => Some(previous),
+        _ => Some(agents),
+    }
+}
+
 async fn run_cli(cli: &str, args: &[String], tag: &str) -> anyhow::Result<(std::process::ExitStatus, String)> {
-    let path = std::env::temp_dir().join(format!("screen-taskbar-{tag}-{}.json", std::process::id()));
+    let path = temp_path(tag);
     let out = std::fs::File::create(&path)?;
     let mut command = tokio::process::Command::new(cli);
     command
@@ -209,7 +223,7 @@ pub async fn fetch_agents_json(cli: &str) -> anyhow::Result<String> {
 }
 
 pub fn send_args(id: &str, text: &str) -> Vec<String> {
-    vec!["agent".into(), "send".into(), id.into(), text.into(), "--json".into()]
+    vec!["agent".into(), "send".into(), "--id".into(), id.into(), format!("--text={text}"), "--json".into()]
 }
 
 const INVALID_SEND: &str = "Resposta inválida do Orca";
@@ -218,11 +232,10 @@ pub fn parse_send_result(json: &str) -> Result<(), String> {
     let value: serde_json::Value = serde_json::from_str(json).map_err(|_| INVALID_SEND.to_string())?;
     match value.get("ok").and_then(|ok| ok.as_bool()) {
         Some(true) => Ok(()),
-        Some(false) => Err(value
-            .pointer("/error/message")
-            .and_then(|m| m.as_str())
-            .unwrap_or(INVALID_SEND)
-            .to_string()),
+        Some(false) => Err(match value.pointer("/error/code").and_then(|c| c.as_str()) {
+            Some("agent_unknown") => "Chat não encontrado no Orca".into(),
+            _ => "O Orca recusou a resposta".into(),
+        }),
         None => Err(INVALID_SEND.into()),
     }
 }
@@ -432,7 +445,8 @@ mod tests {
     #[test]
     fn send_args_keep_text_verbatim() {
         let text = "a \"b\" & c\n<d>|^";
-        assert_eq!(send_args("orca_session_id:x", text), vec!["agent", "send", "orca_session_id:x", text, "--json"]);
+        assert_eq!(send_args("orca_session_id:x", text), vec!["agent", "send", "--id", "orca_session_id:x", &format!("--text={text}"), "--json"]);
+        assert_eq!(send_args("x", "--now")[4], "--text=--now");
     }
 
     #[test]
@@ -443,7 +457,23 @@ mod tests {
     #[test]
     fn parse_send_error() {
         let json = r#"{"ok":false,"error":{"code":"agent_unknown","message":"No agent x"}}"#;
-        assert_eq!(parse_send_result(json), Err("No agent x".to_string()));
+        assert_eq!(parse_send_result(json), Err("Chat não encontrado no Orca".to_string()));
+        let other = r#"{"ok":false,"error":{"code":"something_else","message":"English text"}}"#;
+        assert_eq!(parse_send_result(other), Err("O Orca recusou a resposta".to_string()));
+    }
+
+    #[test]
+    fn temp_paths_are_unique_per_call() {
+        assert_ne!(temp_path("send"), temp_path("send"));
+    }
+
+    #[test]
+    fn empty_poll_keeps_previous() {
+        let before = vec![agent("a", "Loja", ChipState::Waiting, NOW)];
+        assert_eq!(next_previous(Some(before.clone()), Vec::new()), Some(before.clone()));
+        let after = vec![agent("a", "Loja", ChipState::Working, NOW)];
+        assert_eq!(next_previous(Some(before), after.clone()), Some(after));
+        assert_eq!(next_previous(None, Vec::new()), Some(Vec::new()));
     }
 
     #[test]

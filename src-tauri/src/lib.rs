@@ -82,15 +82,21 @@ fn mark_done_seen(app: &AppHandle, config: &Config) {
 }
 
 fn hide_panel_window(app: &AppHandle) {
-    {
+    let closed = {
         let state = app.state::<State>();
         let mut runtime = state.panel.lock().unwrap();
-        if let Some(kind) = runtime.kind.take() {
+        let closed = runtime.kind.take();
+        if let Some(kind) = closed {
             runtime.last_hidden = Some((kind, now_ms()));
         }
-    }
+        closed
+    };
     if let Some(panel) = app.get_webview_window("panel") {
         let _ = panel.hide();
+    }
+    if closed == Some(PanelKind::Orca) {
+        let config = app.state::<Config>().inner().clone();
+        mark_done_seen(app, &config);
     }
 }
 
@@ -166,6 +172,9 @@ fn show_menu(app: AppHandle) -> Result<(), String> {
     };
     let menu = build().map_err(|e| e.to_string())?;
     let bar = app.get_webview_window("bar").ok_or("sem barra")?;
+    if let Ok(hwnd) = bar.hwnd() {
+        focus::focus_window(hwnd.0 as isize);
+    }
     bar.popup_menu(&menu).map_err(|e| e.to_string())
 }
 
@@ -210,7 +219,7 @@ fn hide_panel(app: AppHandle) {
 }
 
 #[tauri::command]
-fn toggle_panel(app: AppHandle, config: tauri::State<Config>, kind: PanelKind, anchor_x: f64) {
+fn toggle_panel(app: AppHandle, kind: PanelKind, anchor_x: f64) {
     let (Some(panel), Some(bar)) = (app.get_webview_window("panel"), app.get_webview_window("bar")) else {
         return;
     };
@@ -233,9 +242,6 @@ fn toggle_panel(app: AppHandle, config: tauri::State<Config>, kind: PanelKind, a
         runtime.kind = Some(kind);
         runtime.anchor_x = (anchor_x * scale).round() as i32;
         runtime.pending_show = true;
-    }
-    if kind == PanelKind::Orca {
-        mark_done_seen(&app, &config);
     }
     let _ = app.emit_to("panel", "panel-kind", kind);
 }
@@ -378,19 +384,15 @@ fn start_pollers(app: &AppHandle, config: Config) {
                 tokio::time::sleep(interval).await;
                 continue;
             }
-            let agents = match orca::fetch_agents_json(&cli).await {
-                Ok(json) => {
-                    let agents = orca::parse_agents(&json);
-                    let notices = orca::transitions(previous.as_deref(), &agents);
-                    if current.notifications {
-                        notify(&handle, notices);
-                    }
-                    previous = Some(agents.clone());
-                    agents
+            if let Ok(json) = orca::fetch_agents_json(&cli).await {
+                let agents = orca::parse_agents(&json);
+                let notices = orca::transitions(previous.as_deref(), &agents);
+                if current.notifications {
+                    notify(&handle, notices);
                 }
-                Err(_) => Vec::new(),
-            };
-            *handle.state::<State>().agents.lock().unwrap() = agents;
+                previous = orca::next_previous(previous.take(), agents.clone());
+                *handle.state::<State>().agents.lock().unwrap() = agents;
+            }
             refresh_chips(&handle, &config);
             tokio::time::sleep(interval).await;
         }
