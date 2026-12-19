@@ -250,3 +250,14 @@ The owner has two monitors and the bar only shows on the primary one: "tem que a
 - Taskbar enumeration and rect source per taskbar.
 - Drag-and-drop implementation in the settings list.
 - The compact-mode icons (simple inline SVGs matching the existing note glyph).
+
+## v3.1 — update prompt (owner, 2026-12-18)
+
+The owner wanted updates without having to reopen the app ("aparecer pra att"). Picked: show a button and auto-install after an hour, plus a check button in the settings panel.
+
+- The app checks for a new version on start and every 30 minutes (was 6 hours).
+- When one exists, every bar shows a green pill `↑ Atualizar` before the widgets (tooltip "Versão X disponível. Clique pra atualizar agora."). Clicking it downloads, installs and restarts; while it works the pill reads "Atualizando…". If the install fails, the pill comes back.
+- If nobody clicks within 1 hour of the update being found, it installs by itself, but never while a fullscreen app is in the foreground on any monitor; it waits until there is none (builder's call: the passive installer window would interrupt a game).
+- Settings › Sistema: next to "Versão X", a "Procurar atualização" button. It checks right away: "Procurando…", then "Você está na versão mais nova", or "Atualizando pra versão X…" and installs, or the error "Não consegui procurar atualização".
+- Installs on 0.3.0 still pick up 0.3.1 the old way (start or within 6 hours); the prompt applies from 0.3.1 on.
+

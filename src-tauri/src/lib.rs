@@ -9,6 +9,7 @@ mod orca;
 mod panel;
 mod placement;
 mod system;
+mod update;
 mod t3;
 
 use agents::{Agent, Chip, ChipState, Notice, Source};
@@ -35,6 +36,7 @@ struct Snapshot {
     chips: Vec<Chip>,
     media: Option<media::MediaInfo>,
     settings: BarSettings,
+    update: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -58,6 +60,8 @@ struct State {
     settings: Mutex<Config>,
     art: Mutex<media::ArtCache>,
     menu_anchor: Mutex<Option<(String, f64)>>,
+    pending_update: Mutex<Option<(tauri_plugin_updater::Update, i64)>>,
+    installing: std::sync::atomic::AtomicBool,
 }
 
 fn settings(app: &AppHandle) -> Config {
@@ -133,7 +137,57 @@ async fn media_control(action: media::MediaAction) -> bool {
     tauri::async_runtime::spawn_blocking(move || media::control(action)).await.unwrap_or(false)
 }
 
-const UPDATE_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+const UPDATE_TICK: Duration = Duration::from_secs(60);
+
+fn offer_update(app: &AppHandle, update: tauri_plugin_updater::Update) -> String {
+    let version = update.version.clone();
+    let state = app.state::<State>();
+    let mut pending = state.pending_update.lock().unwrap();
+    if pending.as_ref().is_none_or(|(current, _)| current.version != version) {
+        *pending = Some((update, now_ms()));
+    }
+    state.snapshot.lock().unwrap().update = Some(version.clone());
+    let _ = app.emit("update", Some(version.clone()));
+    version
+}
+
+fn install_pending(app: &AppHandle) {
+    use std::sync::atomic::Ordering;
+    let Some((update, _)) = app.state::<State>().pending_update.lock().unwrap().clone() else {
+        return;
+    };
+    if app.state::<State>().installing.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let _ = app.emit("update-installing", update.version.clone());
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if update.download_and_install(|_, _| {}, || {}).await.is_ok() {
+            handle.restart();
+        }
+        handle.state::<State>().installing.store(false, Ordering::SeqCst);
+        let _ = handle.emit("update", Some(update.version.clone()));
+    });
+}
+
+fn any_fullscreen() -> bool {
+    placement::taskbars(config::Monitors::All).iter().any(|taskbar| placement::fullscreen_on(taskbar.monitor))
+}
+
+#[tauri::command]
+fn install_update(app: AppHandle) {
+    install_pending(&app);
+}
+
+#[tauri::command]
+async fn check_update(app: AppHandle) -> Result<Option<String>, String> {
+    let updater = app.updater().map_err(|_| "Não consegui procurar atualização".to_string())?;
+    match updater.check().await {
+        Ok(Some(update)) => Ok(Some(offer_update(&app, update))),
+        Ok(None) => Ok(None),
+        Err(_) => Err("Não consegui procurar atualização".into()),
+    }
+}
 
 fn start_updater(app: &AppHandle) {
     if cfg!(debug_assertions) {
@@ -141,14 +195,24 @@ fn start_updater(app: &AppHandle) {
     }
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
+        let mut last_check: Option<i64> = None;
         loop {
-            if let Ok(updater) = handle.updater()
-                && let Ok(Some(update)) = updater.check().await
-                && update.download_and_install(|_, _| {}, || {}).await.is_ok()
-            {
-                handle.restart();
+            let now = now_ms();
+            if update::check_due(last_check, now) {
+                last_check = Some(now);
+                if let Ok(updater) = handle.updater()
+                    && let Ok(Some(update)) = updater.check().await
+                {
+                    offer_update(&handle, update);
+                }
             }
-            tokio::time::sleep(UPDATE_EVERY).await;
+            let found_at = handle.state::<State>().pending_update.lock().unwrap().as_ref().map(|(_, at)| *at);
+            if let Some(found_at) = found_at
+                && update::auto_install_due(found_at, now_ms(), any_fullscreen())
+            {
+                install_pending(&handle);
+            }
+            tokio::time::sleep(UPDATE_TICK).await;
         }
     });
 }
@@ -661,7 +725,7 @@ pub fn run() {
         })
         .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
         .manage(config.clone())
-        .invoke_handler(tauri::generate_handler![snapshot, open_chat, reply, toggle_panel, panel_height, hide_panel, media_control, show_menu, panel_kind, media_art, media_volume, get_settings, set_settings])
+        .invoke_handler(tauri::generate_handler![snapshot, open_chat, reply, toggle_panel, panel_height, hide_panel, media_control, show_menu, panel_kind, media_art, media_volume, get_settings, set_settings, install_update, check_update])
         .setup(move |app| {
             apply_autostart(app.handle(), config.autostart);
             start_pollers(app.handle(), config.clone());

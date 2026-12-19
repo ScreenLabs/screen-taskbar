@@ -28,7 +28,7 @@ Dica: desligue o botão **Widgets** (clima) em Configurações › Personalizaç
 
 Baixe o `Screen Taskbar_<versão>_x64-setup.exe` da última versão em [Releases](https://github.com/ScreenLabs/screen-taskbar/releases) e rode. O Windows pode avisar que o app não é reconhecido (ele não é assinado); clique em "Mais informações" › "Executar assim mesmo".
 
-A partir da 0.2.0 ele se atualiza sozinho: procura versão nova ao ligar e a cada 6 horas, instala e reinicia. Quem tem a 0.1.0 precisa instalar a 0.2.0 uma vez na mão.
+A partir da 0.3.1 ele procura versão nova ao ligar e a cada 30 minutos. Quando acha, aparece o botão **↑ Atualizar** na barra: clicou, ele instala e volta sozinho. Se ninguém clicar em 1 hora, atualiza sozinho (menos com jogo em tela cheia aberto). Em Configurações › Sistema tem o botão **Procurar atualização**. Quem tem a 0.1.0 precisa instalar uma vez na mão.
 
 ## Compilar
 

@@ -392,6 +392,29 @@ function monitorChoice(current: Config): HTMLElement {
   return group;
 }
 
+function checkForUpdate(button: HTMLButtonElement, status: HTMLElement) {
+  button.disabled = true;
+  status.classList.remove("err");
+  status.textContent = "Procurando…";
+  reportHeight();
+  invoke<string | null>("check_update")
+    .then((found) => {
+      if (found) {
+        status.textContent = `Atualizando pra versão ${found}…`;
+        invoke("install_update");
+      } else {
+        status.textContent = "Você está na versão mais nova";
+        button.disabled = false;
+      }
+    })
+    .catch((error) => {
+      status.classList.add("err");
+      status.textContent = String(error);
+      button.disabled = false;
+    })
+    .finally(reportHeight);
+}
+
 function renderSettings() {
   if (!config) {
     settingsView.replaceChildren();
@@ -410,8 +433,14 @@ function renderSettings() {
     hint.textContent = "Ligue o Orca ou o T3 pra receber avisos";
     notices.push(hint);
   }
-  const versionLine = el("div", "hint setting-hint");
-  versionLine.textContent = version ? `Versão ${version}` : "";
+  const versionLine = el("div", "version-line");
+  const versionText = el("span", "hint");
+  versionText.textContent = version ? `Versão ${version}` : "";
+  const checkButton = el("button", "choice check-update");
+  checkButton.textContent = "Procurar atualização";
+  const checkStatus = el("div", "hint setting-hint");
+  checkButton.addEventListener("click", () => checkForUpdate(checkButton, checkStatus));
+  versionLine.append(versionText, checkButton);
   const title = el("div", "settings-title");
   title.textContent = "Configurações";
   settingsView.replaceChildren(
@@ -430,6 +459,7 @@ function renderSettings() {
     heading("Sistema"),
     settingRow("Iniciar com o Windows", current.autostart, (next) => save({ ...current, autostart: next })),
     versionLine,
+    checkStatus,
   );
   reportHeight();
 }

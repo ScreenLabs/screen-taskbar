@@ -141,6 +141,14 @@ describe("applyOrder", () => {
     const ids = Array.from(root.children).map((el) => el.id || "|");
     expect(ids).toEqual(["media", "|", "cpu-meter", "ram-meter", "|", "orca", "|", "screen", "|", "gpu-meter", "|", "net"]);
   });
+
+  it("keeps the update button first", () => {
+    document.body.innerHTML = `<div id="w"><button id="update"></button><div id="orca"></div><span class="sep"></span><div id="screen"></div><span class="sep"></span><div id="cpu-meter"></div><div id="ram-meter"></div><span class="sep"></span><div id="gpu-meter"></div><span class="sep"></span><div id="net"></div><span class="sep"></span><div id="media"></div></div>`;
+    const root = document.getElementById("w")!;
+    applyOrder(root, ["media", "system", "orca", "screen", "gpu", "network"]);
+    expect(root.firstElementChild!.id).toBe("update");
+    expect(root.children[1].id).toBe("media");
+  });
 });
 
 describe("moveItem", () => {

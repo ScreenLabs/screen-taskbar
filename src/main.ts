@@ -8,6 +8,7 @@ interface Snapshot {
   chips: Chip[];
   media: MediaInfo | null;
   settings: BarSettings;
+  update: string | null;
 }
 
 const root = document.getElementById("widgets")!;
@@ -34,6 +35,7 @@ function demoChips(): Chip[] {
 
 const demo = import.meta.env.DEV && new URLSearchParams(location.search).has("demo");
 
+const updateEl = document.getElementById("update") as HTMLButtonElement;
 let chips: Chip[] = [];
 let compact = false;
 let stats: SystemStats | null = null;
@@ -58,6 +60,22 @@ function showStats(next: SystemStats) {
   fit();
 }
 
+function showUpdate(version: string | null) {
+  updateEl.hidden = version === null;
+  updateEl.disabled = false;
+  updateEl.textContent = "↑ Atualizar";
+  if (version) updateEl.title = `Versão ${version} disponível. Clique pra atualizar agora.`;
+  fit();
+}
+
+function showInstalling(version: string) {
+  updateEl.hidden = false;
+  updateEl.disabled = true;
+  updateEl.textContent = "Atualizando…";
+  updateEl.title = `Instalando a versão ${version}`;
+  fit();
+}
+
 function showSettings(settings: BarSettings) {
   compact = settings.compact;
   applySettings(root, settings);
@@ -71,6 +89,10 @@ async function start() {
   showSettings(snapshot.settings);
   if (snapshot.system) showStats(snapshot.system);
   renderScreen(screenEl, snapshot.screen);
+  showUpdate(snapshot.update);
+  updateEl.addEventListener("click", () => invoke("install_update"));
+  await listen<string | null>("update", (e) => showUpdate(e.payload));
+  await listen<string>("update-installing", (e) => showInstalling(e.payload));
   renderMedia(mediaEl, snapshot.media);
   showChips(demo ? demoChips() : snapshot.chips);
 

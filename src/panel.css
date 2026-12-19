@@ -486,3 +486,25 @@ h4:not(:first-child) {
   border-color: #4c8dff;
   background: rgba(76, 141, 255, 0.16);
 }
+
+.version-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px 0;
+}
+
+.check-update {
+  flex: none;
+}
+
+.check-update:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.setting-hint.err {
+  color: #ff5d5d;
+  opacity: 1;
+}

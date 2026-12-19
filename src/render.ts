@@ -263,7 +263,7 @@ export function applyOrder(root: HTMLElement, order: Widget[]) {
     desired.push(...elements);
   }
   seps.forEach((sep) => sep.remove());
-  const current = Array.from(root.children);
+  const current = Array.from(root.children).filter((el) => desired.includes(el));
   if (current.length === desired.length && current.every((el, i) => el === desired[i])) return;
   for (const el of desired) root.appendChild(el);
 }
