@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyAccent, hexToHue, hueToHex, formatDuration, renderMic, renderObs, updateTooltip } from "./render";
+import { applyAccent, toggleWidget, widgetOn, hexToHue, hueToHex, formatDuration, renderMic, renderObs, updateTooltip } from "./render";
 
 describe("applyAccent", () => {
   it("sets the css variable", () => {
@@ -133,5 +133,26 @@ describe("custom accent", () => {
     expect(hueToHex(0)).toBe("#f25a5a");
     expect(hueToHex(120)).toBe("#5af25a");
     expect(hexToHue("#5af25a")).toBe(120);
+  });
+});
+
+describe("toggleWidget", () => {
+  const show = { orca: true, t3: false, screen: true, system: true, gpu: true, network: true, media: true, mic: true, obs: true };
+
+  it("flips one widget", () => {
+    expect(toggleWidget(show, "gpu").gpu).toBe(false);
+    expect(show.gpu).toBe(true);
+  });
+
+  it("turns both chat sources off and on together", () => {
+    const off = toggleWidget(show, "orca");
+    expect(off.orca || off.t3).toBe(false);
+    const on = toggleWidget(off, "orca");
+    expect(on.orca && on.t3).toBe(true);
+  });
+
+  it("reads chats as on while either source is on", () => {
+    expect(widgetOn(show, "orca")).toBe(true);
+    expect(widgetOn({ ...show, orca: false }, "orca")).toBe(false);
   });
 });

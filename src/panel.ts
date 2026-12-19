@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Accent, AccentSetting, BarSettings, Chip, accentNames, accents, applyAccent, hexToHue, hueToHex, isCustomAccent, MediaDetails, OVERDUE_MS, ProcRow, Show, TopProcesses, Widget, formatClock, formatMemory, moveItem, panelSections, rowTime, sourceNames, widgetLabels } from "./render";
+import { Accent, AccentSetting, BarSettings, Chip, accentNames, accents, applyAccent, hexToHue, hueToHex, isCustomAccent, toggleWidget, widgetOn, MediaDetails, OVERDUE_MS, ProcRow, Show, TopProcesses, Widget, formatClock, formatMemory, moveItem, panelSections, rowTime, sourceNames, widgetLabels } from "./render";
 
 type PanelKind = "orca" | "system" | "media" | "settings";
 
@@ -296,10 +296,36 @@ function renderMedia(details: MediaDetails | null) {
   }
 }
 
-function heading(text: string): HTMLElement {
-  const node = el("h4");
-  node.textContent = text;
-  return node;
+const chipLabels: Record<Widget, string> = {
+  orca: "Chats",
+  screen: "Screen",
+  system: "CPU e RAM",
+  gpu: "GPU",
+  network: "Rede",
+  media: "Música",
+  mic: "Mic",
+  obs: "OBS",
+};
+
+const chipIcons: Record<Widget, string> = {
+  orca: '<path d="M3 4h10v7H7l-3 2.5V11H3z"/>',
+  screen: '<circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11M8 2.5c2 2 2 9 0 11M8 2.5c-2 2-2 9 0 11"/>',
+  system: '<rect x="4" y="4" width="8" height="8" rx="1.5"/><path d="M6 1.5v2M10 1.5v2M6 12.5v2M10 12.5v2"/>',
+  gpu: '<rect x="1.5" y="3.5" width="13" height="8" rx="1.5"/><circle cx="6" cy="7.5" r="2"/><path d="M10 6h2.5M10 9h2.5"/>',
+  network: '<path d="M5 2.5v11M2.5 11 5 13.5 7.5 11M11 13.5v-11M8.5 5 11 2.5 13.5 5"/>',
+  media: '<path d="M6 12V3.5l7-1.5v8.5"/><circle cx="4.5" cy="12" r="1.5"/><circle cx="11.5" cy="10.5" r="1.5"/>',
+  mic: '<rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5V15"/>',
+  obs: '<circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2"/>',
+};
+
+const DRAG_THRESHOLD = 4;
+
+function group(title: string, ...children: HTMLElement[]): HTMLElement {
+  const section = el("section", "set-group");
+  const head = el("div", "set-head");
+  head.textContent = title;
+  section.append(head, ...children);
+  return section;
 }
 
 function switchButton(on: boolean, disabled: boolean, change: (next: boolean) => void): HTMLButtonElement {
@@ -312,20 +338,19 @@ function switchButton(on: boolean, disabled: boolean, change: (next: boolean) =>
   return button;
 }
 
-function settingRow(label: string, on: boolean, change: (next: boolean) => void, disabled = false): HTMLElement {
+function settingRow(label: string, on: boolean, change: (next: boolean) => void, disabled = false, detail = ""): HTMLElement {
   const row = el("label", "setting");
   const name = el("span", "setting-name");
   name.textContent = label;
-  row.append(name, switchButton(on, disabled, change));
+  if (detail) {
+    const note = el("span", "setting-detail");
+    note.textContent = detail;
+    name.append(note);
+  }
+  const toggle = switchButton(on, disabled, change);
+  toggle.setAttribute("aria-label", label);
+  row.append(name, toggle);
   row.classList.toggle("disabled", disabled);
-  return row;
-}
-
-function settingLabel(text: string): HTMLElement {
-  const row = el("div", "setting");
-  const name = el("span", "setting-name");
-  name.textContent = text;
-  row.append(name);
   return row;
 }
 
@@ -338,103 +363,159 @@ function save(next: Config) {
   });
 }
 
-function widgetRows(current: Config): HTMLElement {
-  const list = el("div", "widget-list");
-  current.order.forEach((widget) => {
-    const row = el("div", "widget-row");
-    row.dataset.widget = widget;
-    const handle = el("span", "handle");
-    handle.textContent = "⋮⋮";
-    const name = el("span", "setting-name");
-    name.textContent = widgetLabels[widget];
-    const on = widget === "orca" ? current.show.orca || current.show.t3 : current.show[widget];
-    const toggle = switchButton(on, false, (next) =>
-      save({ ...current, show: widget === "orca" ? { ...current.show, orca: next, t3: next } : { ...current.show, [widget]: next } }),
-    );
-    row.append(handle, name, toggle);
-    handle.addEventListener("pointerdown", (event) => startDrag(event, list, row, current));
-    list.append(row);
-  });
-  return list;
+function widgetChip(widget: Widget, current: Config): HTMLButtonElement {
+  const on = widgetOn(current.show, widget);
+  const chip = el("button", on ? "bar-chip" : "bar-chip off");
+  chip.dataset.widget = widget;
+  chip.setAttribute("aria-pressed", String(on));
+  chip.title = `${widgetLabels[widget]}: ${on ? "ligado" : "desligado"}. Clique pra ${on ? "desligar" : "ligar"}, arraste pra mudar a ordem.`;
+  chip.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">${chipIcons[widget]}</svg>`;
+  chip.append(chipLabels[widget]);
+  return chip;
 }
 
-function startDrag(event: PointerEvent, list: HTMLElement, row: HTMLElement, current: Config) {
-  event.preventDefault();
-  const handle = event.currentTarget as HTMLElement;
-  handle.setPointerCapture(event.pointerId);
-  row.classList.add("dragging");
-  const move = (moveEvent: PointerEvent) => {
-    const others = Array.from(list.children).filter((child) => child !== row) as HTMLElement[];
-    const before = others.find((other) => {
-      const box = other.getBoundingClientRect();
-      return moveEvent.clientY < box.top + box.height / 2;
+function miniBar(current: Config): HTMLElement {
+  const bar = el("div", "mini-bar");
+  bar.setAttribute("role", "group");
+  bar.setAttribute("aria-label", "Partes da barra");
+  for (const widget of current.order) {
+    const chip = widgetChip(widget, current);
+    chip.addEventListener("pointerdown", (event) => startDrag(event, bar, chip, current));
+    chip.addEventListener("keydown", (event) => {
+      const step = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
+      const from = current.order.indexOf(widget);
+      const to = from + step;
+      if (!step || !event.altKey || to < 0 || to >= current.order.length) return;
+      event.preventDefault();
+      save({ ...current, order: moveItem(current.order, from, to) });
     });
-    if (before) list.insertBefore(row, before);
-    else list.append(row);
+    chip.addEventListener("click", (event) => {
+      if (chip.dataset.dragged) {
+        delete chip.dataset.dragged;
+        return;
+      }
+      if (event.detail === 0 || chip.dataset.pressed) save({ ...current, show: toggleWidget(current.show, widget) });
+      delete chip.dataset.pressed;
+    });
+    bar.append(chip);
+  }
+  return bar;
+}
+
+function startDrag(event: PointerEvent, bar: HTMLElement, chip: HTMLElement, current: Config) {
+  if (event.button !== 0) return;
+  const startX = event.clientX;
+  const startY = event.clientY;
+  let dragging = false;
+  chip.dataset.pressed = "1";
+  chip.setPointerCapture(event.pointerId);
+  const move = (moveEvent: PointerEvent) => {
+    if (!dragging && Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) < DRAG_THRESHOLD) return;
+    if (!dragging) {
+      dragging = true;
+      chip.classList.add("dragging");
+      bar.classList.add("sorting");
+    }
+    const others = Array.from(bar.children).filter((child) => child !== chip) as HTMLElement[];
+    const target = others.find((other) => {
+      const box = other.getBoundingClientRect();
+      return moveEvent.clientY >= box.top - 3 && moveEvent.clientY <= box.bottom + 3 && moveEvent.clientX >= box.left && moveEvent.clientX <= box.right;
+    });
+    if (!target) return;
+    const box = target.getBoundingClientRect();
+    if (moveEvent.clientX < box.left + box.width / 2) bar.insertBefore(chip, target);
+    else bar.insertBefore(chip, target.nextSibling);
   };
   const end = () => {
-    handle.removeEventListener("pointermove", move);
-    handle.removeEventListener("pointerup", end);
-    handle.removeEventListener("pointercancel", end);
-    row.classList.remove("dragging");
-    const order = Array.from(list.children).map((child) => (child as HTMLElement).dataset.widget as Widget);
-    const from = current.order.indexOf(row.dataset.widget as Widget);
-    const to = order.indexOf(row.dataset.widget as Widget);
+    chip.removeEventListener("pointermove", move);
+    chip.removeEventListener("pointerup", end);
+    chip.removeEventListener("pointercancel", end);
+    if (!dragging) return;
+    chip.dataset.dragged = "1";
+    delete chip.dataset.pressed;
+    chip.classList.remove("dragging");
+    bar.classList.remove("sorting");
+    const order = Array.from(bar.children).map((child) => (child as HTMLElement).dataset.widget as Widget);
+    const from = current.order.indexOf(chip.dataset.widget as Widget);
+    const to = order.indexOf(chip.dataset.widget as Widget);
     if (from !== to) save({ ...current, order: moveItem(current.order, from, to) });
   };
-  handle.addEventListener("pointermove", move);
-  handle.addEventListener("pointerup", end);
-  handle.addEventListener("pointercancel", end);
+  chip.addEventListener("pointermove", move);
+  chip.addEventListener("pointerup", end);
+  chip.addEventListener("pointercancel", end);
+}
+
+function chatPills(current: Config): HTMLElement {
+  const pills = el("div", "pills");
+  const sources: [keyof Show, string][] = [
+    ["orca", "Orca"],
+    ["t3", "T3 Code"],
+  ];
+  for (const [key, label] of sources) {
+    const pill = el("button", "pill");
+    pill.textContent = label;
+    pill.setAttribute("aria-pressed", String(current.show[key]));
+    pill.addEventListener("click", () => save({ ...current, show: { ...current.show, [key]: !current.show[key] } }));
+    pills.append(pill);
+  }
+  return pills;
 }
 
 function monitorChoice(current: Config): HTMLElement {
-  const group = el("div", "choices");
+  const segment = el("div", "segment");
+  segment.setAttribute("role", "radiogroup");
+  segment.setAttribute("aria-label", "Monitores");
   const options: [Config["monitors"], string][] = [
-    ["all", "Todos os monitores"],
+    ["all", "Todos"],
     ["primary", "Só o principal"],
   ];
   for (const [value, label] of options) {
-    const button = el("button", "choice");
+    const button = el("button", "segment-option");
     button.textContent = label;
-    button.setAttribute("aria-pressed", String(current.monitors === value));
+    button.setAttribute("role", "radio");
+    button.setAttribute("aria-checked", String(current.monitors === value));
     button.addEventListener("click", () => {
       if (current.monitors !== value) save({ ...current, monitors: value });
     });
-    group.append(button);
+    segment.append(button);
   }
-  return group;
+  return segment;
 }
 
 let customOpen = false;
 
 function accentChoice(current: Config): HTMLElement[] {
   const custom = isCustomAccent(current.accent);
-  const group = el("div", "swatches");
+  const swatches = el("div", "swatches");
+  swatches.setAttribute("role", "radiogroup");
+  swatches.setAttribute("aria-label", "Cor de destaque");
   for (const accent of Object.keys(accents) as Accent[]) {
     const button = el("button", "swatch");
     button.style.background = accents[accent];
     button.title = accentNames[accent];
+    button.setAttribute("role", "radio");
     button.setAttribute("aria-label", accentNames[accent]);
-    button.setAttribute("aria-pressed", String(current.accent === accent));
+    button.setAttribute("aria-checked", String(current.accent === accent));
     button.addEventListener("click", () => {
       customOpen = false;
       if (current.accent !== accent) save({ ...current, accent });
       else renderSettings();
     });
-    group.append(button);
+    swatches.append(button);
   }
   const customButton = el("button", "swatch custom");
   customButton.title = "Personalizada";
+  customButton.setAttribute("role", "radio");
   customButton.setAttribute("aria-label", "Cor personalizada");
-  customButton.setAttribute("aria-pressed", String(custom));
+  customButton.setAttribute("aria-checked", String(custom));
   if (custom) customButton.style.setProperty("--custom", current.accent);
   customButton.addEventListener("click", () => {
     customOpen = true;
     if (!custom) save({ ...current, accent: hueToHex(hexToHue(accents.azul)) as AccentSetting });
     else renderSettings();
   });
-  group.append(customButton);
-  if (!custom || !customOpen) return [group];
+  swatches.append(customButton);
+  if (!custom || !customOpen) return [swatches];
   const slider = el("input", "hue-slider");
   slider.type = "range";
   slider.min = "0";
@@ -449,7 +530,7 @@ function accentChoice(current: Config): HTMLElement[] {
   slider.addEventListener("change", () => save({ ...current, accent: hueToHex(Number(slider.value)) as AccentSetting }));
   const row = el("div", "hue-row");
   row.append(slider);
-  return [group, row];
+  return [swatches, row];
 }
 
 function checkForUpdate(button: HTMLButtonElement, status: HTMLElement) {
@@ -478,45 +559,45 @@ function checkForUpdate(button: HTMLButtonElement, status: HTMLElement) {
 function renderSettings() {
   if (!config) return;
   const current = config;
-  const noOrca = !current.show.orca && !current.show.t3;
+  const noChats = !current.show.orca && !current.show.t3;
+  const title = el("div", "set-title");
+  const titleText = el("span");
+  titleText.textContent = "Configurações";
+  const titleVersion = el("span", "set-version");
+  titleVersion.textContent = version;
+  title.append(titleText, titleVersion);
+  const help = el("div", "set-help");
+  help.textContent = "Clique pra ligar ou desligar · arraste pra mudar a ordem";
   const notices: HTMLElement[] = [
-    settingRow("Quando precisa de você", current.notify_waiting, (next) => save({ ...current, notify_waiting: next }), noOrca),
-    settingRow("Quando termina", current.notify_done, (next) => save({ ...current, notify_done: next }), noOrca),
-    settingRow("Com som", current.notify_sound, (next) => save({ ...current, notify_sound: next }), noOrca),
+    settingRow("Quando precisa de você", current.notify_waiting, (next) => save({ ...current, notify_waiting: next }), noChats),
+    settingRow("Quando termina", current.notify_done, (next) => save({ ...current, notify_done: next }), noChats),
+    settingRow("Com som", current.notify_sound, (next) => save({ ...current, notify_sound: next }), noChats),
   ];
-  if (noOrca) {
-    const hint = el("div", "hint setting-hint");
+  if (noChats) {
+    const hint = el("div", "set-help");
     hint.textContent = "Ligue o Orca ou o T3 pra receber avisos";
     notices.push(hint);
   }
-  const versionLine = el("div", "version-line");
-  const versionText = el("span", "hint");
-  versionText.textContent = version ? `Versão ${version}` : "";
-  const checkButton = el("button", "choice check-update");
+  const footer = el("div", "set-footer");
+  const checkButton = el("button", "link-button");
   checkButton.textContent = "Procurar atualização";
-  const checkStatus = el("div", "hint setting-hint");
+  const checkStatus = el("div", "set-help set-status");
   checkButton.addEventListener("click", () => checkForUpdate(checkButton, checkStatus));
-  versionLine.append(versionText, checkButton);
-  const title = el("div", "settings-title");
-  title.textContent = "Configurações";
+  footer.append(checkButton);
   settingsView.replaceChildren(
     title,
-    heading("Barra"),
-    widgetRows(current),
-    heading("Chats"),
-    settingRow("Orca", current.show.orca, (next) => save({ ...current, show: { ...current.show, orca: next } })),
-    settingRow("T3 Code", current.show.t3, (next) => save({ ...current, show: { ...current.show, t3: next } })),
-    heading("Monitores"),
-    monitorChoice(current),
-    heading("Aparência"),
-    settingRow("Modo compacto", current.compact, (next) => save({ ...current, compact: next })),
-    settingLabel("Cor de destaque"),
-    ...accentChoice(current),
-    heading("Avisos"),
-    ...notices,
-    heading("Sistema"),
+    miniBar(current),
+    help,
+    group("Chats", chatPills(current)),
+    group("Monitores", monitorChoice(current)),
+    group(
+      "Aparência",
+      ...accentChoice(current),
+      settingRow("Modo compacto", current.compact, (next) => save({ ...current, compact: next }), false, "Só ícones e números"),
+    ),
+    group("Avisos", ...notices),
     settingRow("Iniciar com o Windows", current.autostart, (next) => save({ ...current, autostart: next })),
-    versionLine,
+    footer,
     checkStatus,
   );
   reportHeight();

@@ -231,6 +231,15 @@ export const widgetLabels: Record<Widget, string> = {
   obs: "OBS",
 };
 
+export function widgetOn(show: Show, widget: Widget): boolean {
+  return widget === "orca" ? show.orca || show.t3 : show[widget];
+}
+
+export function toggleWidget(show: Show, widget: Widget): Show {
+  const next = !widgetOn(show, widget);
+  return widget === "orca" ? { ...show, orca: next, t3: next } : { ...show, [widget]: next };
+}
+
 export function moveItem<T>(list: T[], from: number, to: number): T[] {
   const result = list.slice();
   const [item] = result.splice(from, 1);
