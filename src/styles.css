@@ -83,7 +83,7 @@ body {
 }
 
 .dot.working {
-  background: var(--accent);
+  background: #4ea1ff;
 }
 
 .dot.waiting {
@@ -297,7 +297,12 @@ body.compact #orca-done .text {
 }
 
 .mic-btn.muted {
+  background: rgba(255, 93, 93, 0.22);
   color: #ff5d5d;
+}
+
+.mic-btn.muted:hover {
+  background: rgba(255, 93, 93, 0.32);
 }
 
 .mic-btn.muted .mic-off {

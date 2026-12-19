@@ -290,7 +290,7 @@ The owner asked for more ideas and picked four: a microphone switch, the changel
 ### Accent color
 
 - Settings › Aparência gets a row "Cor de destaque" with 8 swatches: Azul (default), Verde, Roxo, Rosa, Laranja, Vermelho, Ciano, Amarelo. Config key `accent` (lowercase name; unknown values fall back to azul).
-- The accent paints: bar widget icons (CPU, RAM, GPU, net arrows, music note, live mic), the "working" dot, and in the panel the switches, the selected choice, slider fills and buttons. Status colors keep their meaning: waiting orange, done green, overdue/muted red, update pill green.
+- The accent paints: bar widget icons and meter words (CPU, RAM, GPU, net arrows, music note, live mic), and in the panel the switches, the selected choice, slider fills and buttons. Status colors keep their meaning: working blue, waiting orange, done green, overdue/muted red, update pill green. A muted mic also gets a red pill background so it never reads like a live mic under the Vermelho accent.
 - Default azul (#4ea1ff) means the bar icons turn blue on update, a visible change from today's white icons (builder's call: the color has to show somewhere on the bar or the setting does nothing there).
 
 ### OBS

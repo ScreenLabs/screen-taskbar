@@ -50,4 +50,15 @@ mod tests {
     fn live_mic() {
         assert!(muted().is_some());
     }
+
+    #[test]
+    #[ignore]
+    fn live_toggle_restores() {
+        let before = muted().unwrap();
+        assert_eq!(toggle(), Some(!before));
+        assert_eq!(muted(), Some(!before));
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        assert_eq!(toggle(), Some(before));
+        assert_eq!(muted(), Some(before));
+    }
 }
