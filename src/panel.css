@@ -346,6 +346,12 @@ h4:not(:first-child) {
   display: block;
 }
 
+.media-volume-label {
+  margin: 10px 2px 0;
+  font-size: 11px;
+  opacity: 0.55;
+}
+
 .media-volume {
   display: flex;
   gap: 10px;

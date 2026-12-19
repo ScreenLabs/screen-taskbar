@@ -48,6 +48,7 @@ let version = "";
 const art = document.getElementById("art") as HTMLImageElement;
 let artKey = "";
 const volumeRow = mediaView.querySelector<HTMLElement>(".media-volume")!;
+const volumeLabel = mediaView.querySelector<HTMLElement>(".media-volume-label")!;
 const volumeInput = document.getElementById("m-volume") as HTMLInputElement;
 const volumeValue = document.getElementById("m-volume-value")!;
 let volumeTouchedAt = 0;
@@ -272,6 +273,7 @@ function renderMedia(details: MediaDetails | null) {
     mediaView.querySelector<HTMLElement>(".media-progress")!.hidden = details.durationMs === 0;
     const hadVolume = !volumeRow.hidden;
     volumeRow.hidden = details.volume === null;
+    volumeLabel.hidden = volumeRow.hidden;
     if (details.volume !== null && Date.now() - volumeTouchedAt > VOLUME_HOLD_MS) showVolume(Math.round(details.volume * 100));
     if (hadVolume !== !volumeRow.hidden) reportHeight();
     if (details.artKey !== artKey) {
