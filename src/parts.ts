@@ -42,16 +42,18 @@ export interface PartSpec {
   key: string;
   anchor: boolean;
   parent: PartId | null;
+  preview: boolean;
   sample: () => string;
   label: () => string;
 }
 
-function spec(key: string, sample: string | null, options: { fixed?: boolean; anchor?: boolean; parent?: PartId } = {}): PartSpec {
+function spec(key: string, sample: string | null, options: { fixed?: boolean; anchor?: boolean; parent?: PartId; container?: boolean } = {}): PartSpec {
   return {
     id: options.fixed ? null : (key as PartId),
     key,
     anchor: options.anchor ?? false,
     parent: options.parent ?? null,
+    preview: !options.container,
     sample: () => sample ?? texts().partSamples[key] ?? "",
     label: () => texts().partLabels[key] ?? key,
   };
@@ -68,11 +70,11 @@ export const itemParts: Record<Widget, PartSpec[]> = {
   ],
   screen: [spec("screen.icon", "◉"), spec("screen.number", "128", { fixed: true, anchor: true }), spec("screen.word", null)],
   system: [
-    spec("cpu", "CPU 12%", { anchor: true }),
+    spec("cpu", "CPU 12%", { anchor: true, container: true }),
     spec("cpu.word", "CPU", { parent: "cpu" }),
     spec("cpu.icon", "▣", { parent: "cpu" }),
     spec("cpu.number", "12%", { fixed: true, parent: "cpu" }),
-    spec("ram", "RAM 6,1 GB", { anchor: true }),
+    spec("ram", "RAM 6,1 GB", { anchor: true, container: true }),
     spec("ram.word", "RAM", { parent: "ram" }),
     spec("ram.icon", "▤", { parent: "ram" }),
     spec("ram.number", "6,1 GB", { fixed: true, parent: "ram" }),
@@ -85,7 +87,7 @@ export const itemParts: Record<Widget, PartSpec[]> = {
   tray: [spec("tray.icon", "▭", { fixed: true, anchor: true }), spec("tray.count", "3")],
 };
 
-function lit(parts: Parts, piece: PartSpec): boolean {
+export function pieceLit(parts: Parts, piece: PartSpec): boolean {
   const self = piece.id === null || partOn(parts, piece.id);
   return self && (piece.parent === null || partOn(parts, piece.parent));
 }
@@ -96,7 +98,14 @@ export function canToggle(parts: Parts, widget: Widget, id: PartId): boolean {
   if (piece.parent !== null && !partOn(parts, piece.parent)) return false;
   if (!partOn(parts, id)) return true;
   const after = togglePart(parts, id);
-  return itemParts[widget].some((candidate) => candidate.anchor && lit(after, candidate));
+  return itemParts[widget].some((candidate) => candidate.anchor && pieceLit(after, candidate));
+}
+
+export function previewText(parts: Parts, widget: Widget): string {
+  return itemParts[widget]
+    .filter((piece) => piece.preview && pieceLit(parts, piece))
+    .map((piece) => piece.sample())
+    .join(" ");
 }
 
 export function togglePart(parts: Parts, id: PartId): Parts {

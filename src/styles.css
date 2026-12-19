@@ -167,6 +167,10 @@ body {
   min-width: 8.5ch;
 }
 
+#orca-done[data-bare] .text {
+  opacity: 0.6;
+}
+
 [data-part-off] {
   display: none !important;
 }

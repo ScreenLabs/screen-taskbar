@@ -200,6 +200,7 @@ export function renderOrca(root: HTMLElement, chips: Chip[], nowMs: number, part
   const full = orcaTexts(ind, ALL_WORDS);
   root.title = [ind.waiting ? full.waiting : "", ind.working ? full.working : "", ind.done ? full.done : ""].filter(Boolean).join(" · ");
   root.querySelector("#orca-waiting")!.classList.toggle("overdue", ind.overdue);
+  root.querySelector("#orca-done")!.toggleAttribute("data-bare", !partOn(parts, "orca.done.word"));
   const empty = !Array.from(root.querySelectorAll<HTMLElement>(".part")).some((part) => !part.hidden);
   const notice = root.querySelector<HTMLElement>("#island");
   root.hidden = chips.length === 0 || (empty && (notice?.hidden ?? true));
@@ -207,7 +208,7 @@ export function renderOrca(root: HTMLElement, chips: Chip[], nowMs: number, part
 }
 
 function shown(el: Element): boolean {
-  return !(el as HTMLElement).hidden && !el.hasAttribute("data-dropped") && !el.hasAttribute("data-off");
+  return !(el as HTMLElement).hidden && !el.hasAttribute("data-dropped") && !el.hasAttribute("data-off") && !el.hasAttribute("data-part-off");
 }
 
 export type Widget = "orca" | "screen" | "system" | "gpu" | "network" | "media" | "mic" | "obs" | "tray";

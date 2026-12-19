@@ -4,7 +4,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { startDrag as startFileDrag } from "@crabnebula/tauri-plugin-drag";
 import { TrayItem, trayRow } from "./tray";
-import { type PartSpec, type Parts, canToggle, itemParts, partOn, togglePart } from "./parts";
+import { type PartSpec, type Parts, canToggle, itemParts, partOn, previewText, togglePart } from "./parts";
 import { Lang, LanguageSetting, languageOptions, localize, replyError, setLang, texts } from "./i18n";
 import { Accent, AccentSetting, BarSettings, ChatColors, DEFAULT_CHAT_COLORS, Chip, accents, applyAccent, chipTitle, hexToHue, hueToHex, isCustomAccent, toggleSource, toggleWidget, widgetOn, MediaDetails, OVERDUE_MS, ProcRow, Show, TopProcesses, Widget, formatClock, formatMemory, moveItem, panelSections, rowTime, sourceNames } from "./render";
 
@@ -367,7 +367,7 @@ function widgetChip(widget: Widget, current: Config): HTMLButtonElement {
   const chip = el("button", on ? "bar-chip" : "bar-chip off");
   chip.classList.toggle("selected", selected === widget);
   chip.dataset.widget = widget;
-  chip.setAttribute("aria-pressed", String(on));
+  if (selected === widget) chip.setAttribute("aria-current", "true");
   chip.title = texts().widgetHint(texts().widgets[widget], on);
   chip.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">${chipIcons[widget]}</svg>`;
   chip.append(texts().chips[widget]);
@@ -401,6 +401,7 @@ function miniBar(current: Config): HTMLElement {
 
 let suppressClickUntil = 0;
 let selected: Widget | null = null;
+let refocus: string | null = null;
 
 function pieceButton(current: Config, widget: Widget, piece: PartSpec): HTMLButtonElement {
   const button = el("button", "piece");
@@ -414,8 +415,13 @@ function pieceButton(current: Config, widget: Widget, piece: PartSpec): HTMLButt
   button.disabled = !allowed;
   button.title = piece.id !== null && !allowed && !parentOff ? texts().lastPiece : piece.label();
   button.setAttribute("aria-label", piece.label());
+  button.dataset.key = piece.key;
   const id = piece.id;
-  if (id !== null) button.addEventListener("click", () => save({ ...current, parts: togglePart(current.parts, id) }));
+  if (id !== null)
+    button.addEventListener("click", () => {
+      refocus = document.activeElement === button ? piece.key : null;
+      save({ ...current, parts: togglePart(current.parts, id) });
+    });
   return button;
 }
 
@@ -462,7 +468,9 @@ function partsEditor(current: Config): HTMLElement {
   if (pieces.length > 0) {
     const row = el("div", "pieces");
     row.append(...pieces.map((piece) => pieceButton(current, widget, piece)));
-    box.append(row);
+    const preview = el("div", "parts-preview");
+    preview.textContent = previewText(current.parts, widget);
+    box.append(row, preview);
   }
   if (widget === "orca") {
     box.append(
@@ -745,6 +753,10 @@ function renderSettings() {
     footer,
     checkStatus,
   );
+  if (refocus) {
+    settingsView.querySelector<HTMLElement>(`.piece[data-key="${refocus}"]`)?.focus();
+    refocus = null;
+  }
   reportHeight();
 }
 

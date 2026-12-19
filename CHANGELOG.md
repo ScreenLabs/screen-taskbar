@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1
+
+- Nas Configurações, embaixo dos pedacinhos aparece uma **prévia** de como o item fica na barra.
+- Depois de clicar num pedacinho pelo teclado, o foco continua nele.
+- Quem usava o modo compacto volta a ver o "terminaram" um pouco apagado, igual antes.
+- Os ícones da CPU e da RAM não piscam mais quando o app abre, e não sobram dois separadores juntos quando um item some.
 ## 0.8.0
 
 - Dá pra escolher **cada pedacinho** da barra. Em Configurações, clique num item e acenda ou apague o que quiser: tirar a palavra "online" e deixar só o número, deixar só o número do "rodando", esconder só a RAM, as setinhas da rede, o nome da música...
