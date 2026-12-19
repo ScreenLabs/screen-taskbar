@@ -262,6 +262,7 @@ export interface BarSettings {
   order: Widget[];
   compact: boolean;
   accent: AccentSetting;
+  visualizer: boolean;
 }
 
 export const accents: Record<Accent, string> = {
@@ -529,6 +530,21 @@ function nextShown(el: Element): Element | null {
 
 function overflowing(root: HTMLElement): boolean {
   return root.scrollWidth > root.clientWidth;
+}
+
+export const EQ_FLOOR = 0.02;
+
+export function applySpectrum(media: HTMLElement, values: number[], playing: boolean, enabled: boolean) {
+  const eq = media.querySelector<HTMLElement>(".eq");
+  const note = media.querySelector<SVGElement>(".note");
+  if (!eq || !note) return;
+  const moving = enabled && playing && values.some((value) => value > EQ_FLOOR);
+  eq.hidden = !moving;
+  note.style.display = moving ? "none" : "";
+  if (!moving) return;
+  eq.querySelectorAll<HTMLElement>("i").forEach((bar, i) => {
+    bar.style.transform = `scaleY(${Math.max(0.15, values[i] ?? 0)})`;
+  });
 }
 
 export function applyFit(root: HTMLElement) {

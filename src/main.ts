@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Island, islandPlayer } from "./island";
 import { renderTrayCount } from "./tray";
-import { BarSettings, Chip, MediaInfo, ScreenStatus, SystemStats, applyFit, applySettings, renderMedia, renderMic, ObsStatus, renderObs, UpdateOffer, updateTooltip, renderOrca, renderScreen, renderSystem } from "./render";
+import { BarSettings, Chip, MediaInfo, ScreenStatus, SystemStats, applyFit, applySpectrum, applySettings, renderMedia, renderMic, ObsStatus, renderObs, UpdateOffer, updateTooltip, renderOrca, renderScreen, renderSystem } from "./render";
 
 interface Snapshot {
   system: SystemStats | null;
@@ -84,8 +84,18 @@ function showInstalling(version: string) {
   fit();
 }
 
+let spectrum: number[] = [0, 0, 0, 0, 0];
+let mediaPlaying = false;
+let visualizer = true;
+
+function showSpectrum() {
+  applySpectrum(mediaEl, spectrum, mediaPlaying, visualizer);
+}
+
 function showSettings(settings: BarSettings) {
   compact = settings.compact;
+  visualizer = settings.visualizer;
+  showSpectrum();
   applySettings(root, settings);
   if (stats) renderSystem(root, stats, compact);
   renderOrca(orcaEl, chips, Date.now(), compact);
@@ -102,6 +112,11 @@ async function start() {
   await listen<UpdateOffer | null>("update", (e) => showUpdate(e.payload));
   await listen<string>("update-installing", (e) => showInstalling(e.payload));
   renderMedia(mediaEl, snapshot.media);
+  mediaPlaying = snapshot.media?.playing ?? false;
+  await listen<number[]>("spectrum", (e) => {
+    spectrum = e.payload;
+    showSpectrum();
+  });
   renderMic(micEl, snapshot.mic);
   renderObs(obsEl, snapshot.obs);
   await listen<ObsStatus | null>("obs", (e) => {
@@ -150,9 +165,11 @@ async function start() {
   });
   await listen<MediaInfo | null>("media", (e) => {
     renderMedia(mediaEl, e.payload);
+    mediaPlaying = e.payload?.playing ?? false;
+    showSpectrum();
     fit();
   });
-  for (const target of [mediaEl.querySelector(".note")!, document.getElementById("media-title")!])
+  for (const target of [mediaEl.querySelector(".note")!, mediaEl.querySelector(".eq")!, document.getElementById("media-title")!])
     target.addEventListener("click", () => togglePanel("media", mediaEl));
   mediaEl.querySelectorAll<HTMLButtonElement>(".media-btn").forEach((button) =>
     button.addEventListener("click", () => invoke("media_control", { action: button.dataset.action })),

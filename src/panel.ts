@@ -18,6 +18,7 @@ interface Config {
   notify_sound: boolean;
   autostart: boolean;
   accent: AccentSetting;
+  visualizer: boolean;
   [key: string]: unknown;
 }
 type ReplyMode = "reply" | "hint" | "none";
@@ -652,6 +653,7 @@ function renderSettings() {
       "Aparência",
       ...accentChoice(current),
       settingRow("Modo compacto", current.compact, (next) => save({ ...current, compact: next }), false, "Só ícones e números"),
+      settingRow("Barrinhas no ritmo da música", current.visualizer, (next) => save({ ...current, visualizer: next })),
     ),
     group("Avisos", ...notices),
     settingRow("Iniciar com o Windows", current.autostart, (next) => save({ ...current, autostart: next })),

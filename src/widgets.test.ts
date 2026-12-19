@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyAccent, toggleSource, toggleWidget, widgetOn, hexToHue, hueToHex, formatDuration, renderMic, renderObs, updateTooltip } from "./render";
+import { applyAccent, applySpectrum, toggleSource, toggleWidget, widgetOn, hexToHue, hueToHex, formatDuration, renderMic, renderObs, updateTooltip } from "./render";
 
 describe("applyAccent", () => {
   it("sets the css variable", () => {
@@ -231,5 +231,31 @@ describe("renderObs issues", () => {
     const el = obs();
     renderObs(el, { ...base, issue: "serverOff" });
     expect(el.title).toContain("Ligue o servidor WebSocket no OBS");
+  });
+});
+
+describe("applySpectrum", () => {
+  function media() {
+    const el = document.createElement("div");
+    el.innerHTML = '<svg class="note"></svg><span class="eq" hidden><i></i><i></i><i></i><i></i><i></i></span>';
+    return el;
+  }
+
+  it("swaps the note for moving bars while music plays", () => {
+    const el = media();
+    applySpectrum(el, [0.9, 0.5, 0.3, 0.1, 0], true, true);
+    expect(el.querySelector<HTMLElement>(".eq")!.hidden).toBe(false);
+    expect(el.querySelector<SVGElement>(".note")!.style.display).toBe("none");
+    expect(el.querySelectorAll<HTMLElement>(".eq i")[0].style.transform).toBe("scaleY(0.9)");
+    expect(el.querySelectorAll<HTMLElement>(".eq i")[4].style.transform).toBe("scaleY(0.15)");
+  });
+
+  it("keeps the note when paused, silent or switched off", () => {
+    for (const [values, playing, enabled] of [[[0.9, 0, 0, 0, 0], false, true], [[0, 0, 0, 0, 0], true, true], [[0.9, 0, 0, 0, 0], true, false]] as const) {
+      const el = media();
+      applySpectrum(el, [...values], playing, enabled);
+      expect(el.querySelector<HTMLElement>(".eq")!.hidden).toBe(true);
+      expect(el.querySelector<SVGElement>(".note")!.style.display).toBe("");
+    }
   });
 });
