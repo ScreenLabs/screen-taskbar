@@ -340,6 +340,36 @@ export function updateTooltip(version: string, notes: string | null): string {
   return `Versão ${version} disponível\n\n${lines.join("\n")}\n\nClique pra atualizar agora.`;
 }
 
+export interface ObsStatus {
+  connected: boolean;
+  recording: boolean;
+  recordMs: number;
+  streaming: boolean;
+  streamMs: number;
+}
+
+export function formatDuration(ms: number): string {
+  const total = Math.floor(ms / 1000);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = String(total % 60).padStart(2, "0");
+  return hours > 0 ? `${hours}:${String(minutes).padStart(2, "0")}:${seconds}` : `${minutes}:${seconds}`;
+}
+
+const OBS_WEBSOCKET_HINT = "Ligue o servidor WebSocket no OBS (Ferramentas › Configurações do WebSocket) pra ver REC e LIVE aqui.";
+
+export function renderObs(el: HTMLElement, status: ObsStatus | null) {
+  el.hidden = status === null;
+  if (!status) return;
+  const parts: string[] = [];
+  if (status.streaming) parts.push(`LIVE ${formatDuration(status.streamMs)}`);
+  if (status.recording) parts.push(`● REC ${formatDuration(status.recordMs)}`);
+  const live = parts.length > 0;
+  el.classList.toggle("live", live);
+  el.textContent = live ? parts.join(" · ") : "● OBS";
+  el.title = !status.connected ? OBS_WEBSOCKET_HINT : live ? "Clique pra abrir o OBS." : "OBS aberto. Clique pra abrir.";
+}
+
 export function renderMic(el: HTMLElement, muted: boolean | null) {
   el.hidden = muted === null;
   el.classList.toggle("muted", muted === true);

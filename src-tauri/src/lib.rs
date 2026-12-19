@@ -5,6 +5,7 @@ mod gpu;
 mod mcping;
 mod mic;
 mod network;
+mod obs;
 mod media;
 mod orca;
 mod panel;
@@ -39,6 +40,7 @@ struct Snapshot {
     settings: BarSettings,
     update: Option<UpdateOffer>,
     mic: Option<bool>,
+    obs: Option<obs::ObsStatus>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -248,6 +250,48 @@ async fn toggle_mic(app: AppHandle) -> Option<bool> {
         publish_mic(&app, muted);
     }
     muted
+}
+
+#[tauri::command]
+async fn focus_obs() -> bool {
+    tauri::async_runtime::spawn_blocking(focus::bring_obs_to_front).await.unwrap_or(false)
+}
+
+const OBS_RETRY: Duration = Duration::from_secs(5);
+
+fn start_obs(app: &AppHandle) {
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        let mut client: Option<obs::ObsClient> = None;
+        let mut last_try: Option<std::time::Instant> = None;
+        loop {
+            let status = if !settings(&handle).show.obs || obs::running().is_none() {
+                client = None;
+                None
+            } else {
+                if client.is_none() && last_try.is_none_or(|at| at.elapsed() >= OBS_RETRY) {
+                    last_try = Some(std::time::Instant::now());
+                    client = obs::ObsClient::connect(&obs::load_settings()).ok();
+                }
+                match client.as_mut().map(|c| c.status()) {
+                    Some(Ok(status)) => Some(status),
+                    Some(Err(_)) => {
+                        client = None;
+                        Some(obs::ObsStatus::default())
+                    }
+                    None => Some(obs::ObsStatus::default()),
+                }
+            };
+            let state = handle.state::<State>();
+            let mut snapshot = state.snapshot.lock().unwrap();
+            if snapshot.obs != status {
+                snapshot.obs = status;
+                let _ = handle.emit("obs", status);
+            }
+            drop(snapshot);
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    });
 }
 
 fn start_media(app: &AppHandle) {
@@ -761,12 +805,13 @@ pub fn run() {
         })
         .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
         .manage(config.clone())
-        .invoke_handler(tauri::generate_handler![snapshot, open_chat, reply, toggle_panel, panel_height, hide_panel, media_control, show_menu, panel_kind, media_art, media_volume, get_settings, set_settings, install_update, check_update, toggle_mic])
+        .invoke_handler(tauri::generate_handler![snapshot, open_chat, reply, toggle_panel, panel_height, hide_panel, media_control, show_menu, panel_kind, media_art, media_volume, get_settings, set_settings, install_update, check_update, toggle_mic, focus_obs])
         .setup(move |app| {
             apply_autostart(app.handle(), config.autostart);
             start_pollers(app.handle(), config.clone());
             start_t3_poller(app.handle(), config.clone());
             start_media(app.handle());
+            start_obs(app.handle());
             start_updater(app.handle());
             start_placement(app.handle());
             Ok(())

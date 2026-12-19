@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { BarSettings, Chip, MediaInfo, ScreenStatus, SystemStats, applyFit, applySettings, renderMedia, renderMic, UpdateOffer, updateTooltip, renderOrca, renderScreen, renderSystem } from "./render";
+import { BarSettings, Chip, MediaInfo, ScreenStatus, SystemStats, applyFit, applySettings, renderMedia, renderMic, ObsStatus, renderObs, UpdateOffer, updateTooltip, renderOrca, renderScreen, renderSystem } from "./render";
 
 interface Snapshot {
   system: SystemStats | null;
@@ -10,6 +10,7 @@ interface Snapshot {
   settings: BarSettings;
   update: UpdateOffer | null;
   mic: boolean | null;
+  obs: ObsStatus | null;
 }
 
 const root = document.getElementById("widgets")!;
@@ -17,6 +18,7 @@ const orcaEl = document.getElementById("orca")!;
 const screenEl = document.getElementById("screen")!;
 const mediaEl = document.getElementById("media")!;
 const micEl = document.getElementById("mic")!;
+const obsEl = document.getElementById("obs")!;
 
 function demoChips(): Chip[] {
   const states: Chip["state"][] = ["waiting", "waiting", "waiting", "working", "working", "working", "working", "working", "done", "done"];
@@ -97,6 +99,12 @@ async function start() {
   await listen<string>("update-installing", (e) => showInstalling(e.payload));
   renderMedia(mediaEl, snapshot.media);
   renderMic(micEl, snapshot.mic);
+  renderObs(obsEl, snapshot.obs);
+  await listen<ObsStatus | null>("obs", (e) => {
+    renderObs(obsEl, e.payload);
+    fit();
+  });
+  obsEl.addEventListener("click", () => invoke("focus_obs"));
   await listen<boolean | null>("mic", (e) => {
     renderMic(micEl, e.payload);
     fit();

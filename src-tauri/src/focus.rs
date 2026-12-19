@@ -37,6 +37,10 @@ fn is_orca(exe: &str) -> bool {
     exe == "orca.exe"
 }
 
+fn is_obs(exe: &str) -> bool {
+    matches!(exe, "obs64.exe" | "obs32.exe" | "obs.exe")
+}
+
 fn is_t3(exe: &str) -> bool {
     exe.starts_with("t3 code") && exe.ends_with(".exe")
 }
@@ -90,6 +94,10 @@ pub fn bring_t3_to_front() -> bool {
     bring_to_front(is_t3)
 }
 
+pub fn bring_obs_to_front() -> bool {
+    bring_to_front(is_obs)
+}
+
 pub fn open_link(link: &str) {
     unsafe {
         ShellExecuteW(None, w!("open"), &HSTRING::from(link), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);
@@ -106,5 +114,7 @@ mod tests {
         assert!(is_t3("t3 code (beta).exe"));
         assert!(!is_t3("orca.exe"));
         assert!(is_orca("orca.exe"));
+        assert!(is_obs("obs64.exe"));
+        assert!(!is_obs("obs-browser-page.exe"));
     }
 }

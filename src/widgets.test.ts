@@ -1,0 +1,119 @@
+import { describe, expect, it } from "vitest";
+import { applyAccent, formatDuration, renderMic, renderObs, updateTooltip } from "./render";
+
+describe("applyAccent", () => {
+  it("sets the css variable", () => {
+    const root = document.createElement("div");
+    applyAccent(root, "roxo");
+    expect(root.style.getPropertyValue("--accent")).toBe("#a78bfa");
+  });
+
+  it("falls back to azul for unknown names", () => {
+    const root = document.createElement("div");
+    applyAccent(root, "chartreuse");
+    expect(root.style.getPropertyValue("--accent")).toBe("#4ea1ff");
+  });
+});
+
+describe("renderMic", () => {
+  function mic() {
+    const el = document.createElement("button");
+    el.hidden = true;
+    return el;
+  }
+
+  it("hides without a device", () => {
+    const el = mic();
+    renderMic(el, null);
+    expect(el.hidden).toBe(true);
+  });
+
+  it("marks muted", () => {
+    const el = mic();
+    renderMic(el, true);
+    expect(el.hidden).toBe(false);
+    expect(el.classList.contains("muted")).toBe(true);
+    expect(el.title).toBe("Microfone mutado. Clique pra desmutar.");
+  });
+
+  it("shows live", () => {
+    const el = mic();
+    renderMic(el, true);
+    renderMic(el, false);
+    expect(el.classList.contains("muted")).toBe(false);
+    expect(el.title).toBe("Microfone ligado. Clique pra mutar.");
+  });
+});
+
+describe("updateTooltip", () => {
+  it("keeps one line without notes", () => {
+    expect(updateTooltip("0.4.0", null)).toBe("Versão 0.4.0 disponível. Clique pra atualizar agora.");
+    expect(updateTooltip("0.4.0", "  \n ")).toBe("Versão 0.4.0 disponível. Clique pra atualizar agora.");
+  });
+
+  it("lists the changelog", () => {
+    expect(updateTooltip("0.4.0", "- Mic na barra\n- Cor de destaque\n")).toBe(
+      "Versão 0.4.0 disponível\n\n• Mic na barra\n• Cor de destaque\n\nClique pra atualizar agora.",
+    );
+  });
+});
+
+describe("updateTooltip release body", () => {
+  it("keeps only the items and drops markdown", () => {
+    const body = "- O menu abre acima: o **Sair** aparece.\n- Painel rápido.\n\nInstale o setup abaixo. Quem já tem a 0.2.0 recebe sozinho.";
+    expect(updateTooltip("0.3.3", body)).toBe("Versão 0.3.3 disponível\n\n• O menu abre acima: o Sair aparece.\n• Painel rápido.\n\nClique pra atualizar agora.");
+  });
+});
+
+describe("formatDuration", () => {
+  it("formats minutes and hours", () => {
+    expect(formatDuration(0)).toBe("0:00");
+    expect(formatDuration(754_000)).toBe("12:34");
+    expect(formatDuration(3_723_000)).toBe("1:02:03");
+  });
+});
+
+describe("renderObs", () => {
+  function obs() {
+    const el = document.createElement("div");
+    el.innerHTML = `<span class="obs-text"></span>`;
+    el.hidden = true;
+    return el;
+  }
+  const idle = { connected: true, recording: false, recordMs: 0, streaming: false, streamMs: 0 };
+
+  it("hides when OBS is closed", () => {
+    const el = obs();
+    renderObs(el, null);
+    expect(el.hidden).toBe(true);
+  });
+
+  it("hints when the websocket is off", () => {
+    const el = obs();
+    renderObs(el, { ...idle, connected: false });
+    expect(el.hidden).toBe(false);
+    expect(el.textContent).toBe("● OBS");
+    expect(el.classList.contains("live")).toBe(false);
+    expect(el.title).toContain("Ligue o servidor WebSocket no OBS");
+  });
+
+  it("shows idle", () => {
+    const el = obs();
+    renderObs(el, idle);
+    expect(el.textContent).toBe("● OBS");
+    expect(el.title).toBe("OBS aberto. Clique pra abrir.");
+  });
+
+  it("shows recording time", () => {
+    const el = obs();
+    renderObs(el, { ...idle, recording: true, recordMs: 754_000 });
+    expect(el.textContent).toBe("● REC 12:34");
+    expect(el.classList.contains("live")).toBe(true);
+  });
+
+  it("puts live before rec", () => {
+    const el = obs();
+    renderObs(el, { ...idle, recording: true, recordMs: 754_000, streaming: true, streamMs: 3_723_000 });
+    expect(el.textContent).toBe("LIVE 1:02:03 · ● REC 12:34");
+  });
+});

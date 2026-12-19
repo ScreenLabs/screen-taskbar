@@ -303,3 +303,14 @@ body.compact #orca-done .text {
 .mic-btn.muted .mic-off {
   display: block;
 }
+
+.obs {
+  font-weight: 600;
+  opacity: 0.6;
+  cursor: pointer;
+}
+
+.obs.live {
+  color: #ff5d5d;
+  opacity: 1;
+}
