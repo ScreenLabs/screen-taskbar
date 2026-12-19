@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { Island, enqueue, renderIsland } from "./island";
+import { describe, expect, it, vi } from "vitest";
+import { Island, enqueue, islandPlayer, renderIsland } from "./island";
 
 const done = (title: string): Island => ({ kind: "done", title, body: "" });
 
@@ -26,5 +26,19 @@ describe("renderIsland", () => {
     expect(el.querySelector<HTMLElement>(".island-body")!.hidden).toBe(false);
     renderIsland(el, done("X"));
     expect(el.querySelector<HTMLElement>(".island-body")!.hidden).toBe(true);
+  });
+});
+
+describe("islandPlayer", () => {
+  it("collapses four notices that arrive together into one island", () => {
+    vi.useFakeTimers();
+    const el = document.createElement("div");
+    el.innerHTML = '<span class="island-dot"></span><b class="island-title"></b><span class="island-body"></span>';
+    const player = islandPlayer(el, () => {});
+    ["A", "B", "C", "D"].forEach((title) => player.push(done(title)));
+    expect(el.querySelector(".island-title")!.textContent).toBe("4 avisos");
+    vi.advanceTimersByTime(10000);
+    expect(el.hidden).toBe(true);
+    vi.useRealTimers();
   });
 });

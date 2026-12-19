@@ -88,8 +88,18 @@ export function islandPlayer(el: HTMLElement, act: (island: Island) => void): Is
 
   return {
     push(island) {
-      queue = enqueue(queue, island);
-      play();
+      if (!current) {
+        queue = enqueue(queue, island);
+        play();
+        return;
+      }
+      const merged = enqueue([current, ...queue], island);
+      queue = merged.slice(1);
+      if (merged[0] === current) return;
+      current = merged[0];
+      if (held) return;
+      open(current);
+      wait();
     },
     hold(island) {
       if (island) {
