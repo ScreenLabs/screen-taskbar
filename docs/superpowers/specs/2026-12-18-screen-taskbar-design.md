@@ -265,3 +265,49 @@ The owner wanted updates without having to reopen the app ("aparecer pra att"). 
 
 The owner expected the music panel slider to match the Windows volume flyout, not Spotify's per-app mixer level. The slider now reads and sets the master volume of the default output device (the same number as the taskbar sound icon), labelled "Volume do Windows". Spotify's own in-app volume stays separate (it can only be set through the Spotify Web API with Premium; not picked).
 
+
+## v4 — microphone, update notes, accent color, OBS (owner, 2026-12-18)
+
+The owner asked for more ideas and picked four: a microphone switch, the changelog on the update pill, an accent color, and OBS on the bar. Ships as 0.4.0.
+
+### Approaches
+
+- OBS status: the obs-websocket v5 server (built into OBS 28+) is the only source of record/stream state and elapsed time; reading the OBS window title or log files gives neither reliably. Picked websocket. The password is read from OBS's own `%APPDATA%\obs-studio\plugin_config\obs-websocket\config.json` (`server_password`, `server_port`, `auth_required`), so the owner never types it (builder's call; his OBS has auth on and the server off).
+- Accent: a free color picker was offered; the owner picked a ready palette.
+- Update notes: a native tooltip on the pill (picked, "passar o mouse") versus a click-open panel. Tooltip keeps the one-click install.
+
+### Microphone
+
+- New widget `mic` (default on, in the Barra list and the order, label "Microfone"). Always shown: a mic icon; muted = red icon with a slash, tooltip "Microfone mutado. Clique pra desmutar."; live = tooltip "Microfone ligado. Clique pra mutar.".
+- Click toggles mute. State shown is the default capture device (eConsole). The toggle sets the new state on every active capture device, so a webcam mic and a headset mic both go quiet ("mic do Windows inteiro"; builder's call).
+- Polled every second so a headset mute button or the Windows flyout shows up on the bar. No capture device: the widget hides.
+
+### Update notes on ↑ Atualizar
+
+- The `update` event carries `{version, notes}`; notes come from the updater's `body` (the release body, which the release workflow fills from `CHANGELOG.md`).
+- Tooltip: `Versão X disponível` + blank line + the changelog lines with `- ` turned into `• ` + blank line + `Clique pra atualizar agora.` Without notes it stays the old one-line tooltip.
+
+### Accent color
+
+- Settings › Aparência gets a row "Cor de destaque" with 8 swatches: Azul (default), Verde, Roxo, Rosa, Laranja, Vermelho, Ciano, Amarelo. Config key `accent` (lowercase name; unknown values fall back to azul).
+- The accent paints: bar widget icons (CPU, RAM, GPU, net arrows, music note, live mic), the "working" dot, and in the panel the switches, the selected choice, slider fills and buttons. Status colors keep their meaning: waiting orange, done green, overdue/muted red, update pill green.
+- Default azul (#4ea1ff) means the bar icons turn blue on update, a visible change from today's white icons (builder's call: the color has to show somewhere on the bar or the setting does nothing there).
+
+### OBS
+
+- New widget `obs` (default on, label "OBS"). Hidden unless an OBS process (`obs64.exe`) is running.
+- OBS open, websocket reachable: idle shows a gray `●` and "OBS"; recording shows red `● REC 12:34`; streaming shows red `LIVE 1:02:03`; both show LIVE first then REC. Time from the output duration, polled every second.
+- OBS open, websocket off or refused: gray `● OBS`, tooltip "Ligue o servidor WebSocket no OBS (Ferramentas › Configurações do WebSocket) pra ver REC e LIVE aqui."
+- Click brings the OBS window to the front (restores it if minimized). The owner chose this over start/stop.
+- Settings: a row in the Barra list like other widgets; no password field.
+
+### v4 non-goals
+
+- Starting or stopping recording or streaming from the bar.
+- Mic volume, per-app mic mute, push-to-talk.
+- Free color picker, light theme.
+
+### v4 left to the builder
+
+- WebSocket client crate and reconnect pacing.
+- Icon SVGs and the exact palette hex values.
