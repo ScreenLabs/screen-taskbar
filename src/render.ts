@@ -257,6 +257,7 @@ export interface BarSettings {
   show: Show;
   order: Widget[];
   parts: Parts;
+  chatColors?: ChatColors;
   accent: AccentSetting;
   visualizer: boolean;
   lang: Lang;
@@ -364,7 +365,30 @@ export function applySettings(root: HTMLElement, settings: BarSettings) {
   applyShow(root, settings.show);
   applyOrder(root, settings.order);
   applyParts(root, settings.parts ?? {});
+  const orca = root.querySelector<HTMLElement>("#orca");
+  if (orca) applyChatColors(orca, settings.chatColors ?? DEFAULT_CHAT_COLORS);
   applyAccent(document.documentElement, settings.accent);
+}
+
+export interface ChatColors {
+  waiting: string;
+  working: string;
+  done: string;
+}
+
+export const DEFAULT_CHAT_COLORS: ChatColors = { waiting: "padrao", working: "padrao", done: "padrao" };
+
+function colorValue(name: string): string | null {
+  if (isCustomAccent(name)) return name.toLowerCase();
+  return name !== "padrao" && name in accents ? accents[name as Accent] : null;
+}
+
+export function applyChatColors(orca: HTMLElement, colors: ChatColors) {
+  for (const key of ["waiting", "working", "done"] as const) {
+    const value = colorValue(colors[key]);
+    if (value) orca.style.setProperty(`--c-${key}`, value);
+    else orca.style.removeProperty(`--c-${key}`);
+  }
 }
 
 export function applyParts(root: HTMLElement, parts: Parts) {

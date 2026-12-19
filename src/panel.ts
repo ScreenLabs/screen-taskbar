@@ -6,7 +6,7 @@ import { startDrag as startFileDrag } from "@crabnebula/tauri-plugin-drag";
 import { TrayItem, trayRow } from "./tray";
 import { type PartSpec, type Parts, canToggle, itemParts, partOn, togglePart } from "./parts";
 import { Lang, LanguageSetting, languageOptions, localize, replyError, setLang, texts } from "./i18n";
-import { Accent, AccentSetting, BarSettings, Chip, accents, applyAccent, chipTitle, hexToHue, hueToHex, isCustomAccent, toggleSource, toggleWidget, widgetOn, MediaDetails, OVERDUE_MS, ProcRow, Show, TopProcesses, Widget, formatClock, formatMemory, moveItem, panelSections, rowTime, sourceNames } from "./render";
+import { Accent, AccentSetting, BarSettings, ChatColors, DEFAULT_CHAT_COLORS, Chip, accents, applyAccent, chipTitle, hexToHue, hueToHex, isCustomAccent, toggleSource, toggleWidget, widgetOn, MediaDetails, OVERDUE_MS, ProcRow, Show, TopProcesses, Widget, formatClock, formatMemory, moveItem, panelSections, rowTime, sourceNames } from "./render";
 
 type PanelKind = "orca" | "system" | "media" | "settings" | "tray";
 
@@ -15,6 +15,7 @@ interface Config {
   order: Widget[];
   monitors: "all" | "primary";
   parts: Parts;
+  chat_colors: ChatColors;
   notify_waiting: boolean;
   notify_done: boolean;
   notify_sound: boolean;
@@ -418,6 +419,33 @@ function pieceButton(current: Config, widget: Widget, piece: PartSpec): HTMLButt
   return button;
 }
 
+const TODAY_WAITING = "#ffb02e";
+
+function chatColorRow(current: Config, key: keyof ChatColors, label: string): HTMLElement {
+  const colors = current.chat_colors ?? DEFAULT_CHAT_COLORS;
+  const row = el("div", "chat-color");
+  row.setAttribute("role", "radiogroup");
+  row.setAttribute("aria-label", label);
+  const name = el("span", "chat-color-name");
+  name.textContent = label;
+  const swatches = el("div", "swatches");
+  for (const accent of Object.keys(accents) as Accent[]) {
+    const button = el("button", accent === "padrao" && key !== "waiting" ? "swatch padrao" : "swatch");
+    if (accent !== "padrao") button.style.background = accents[accent];
+    else if (key === "waiting") button.style.background = TODAY_WAITING;
+    button.title = texts().accents[accent];
+    button.setAttribute("role", "radio");
+    button.setAttribute("aria-label", texts().accents[accent]);
+    button.setAttribute("aria-checked", String(colors[key] === accent));
+    button.addEventListener("click", () => {
+      if (colors[key] !== accent) save({ ...current, chat_colors: { ...colors, [key]: accent } });
+    });
+    swatches.append(button);
+  }
+  row.append(name, swatches);
+  return row;
+}
+
 function partsEditor(current: Config): HTMLElement {
   const box = el("div", "parts-editor");
   if (selected === null) {
@@ -435,6 +463,13 @@ function partsEditor(current: Config): HTMLElement {
     const row = el("div", "pieces");
     row.append(...pieces.map((piece) => pieceButton(current, widget, piece)));
     box.append(row);
+  }
+  if (widget === "orca") {
+    box.append(
+      chatColorRow(current, "waiting", texts().sectionWaiting),
+      chatColorRow(current, "working", texts().sectionWorking),
+      chatColorRow(current, "done", texts().sectionDone),
+    );
   }
   return box;
 }

@@ -1,7 +1,7 @@
 import indexHtml from "../index.html?raw";
 import { beforeEach, describe, expect, it } from "vitest";
 import { setLang } from "./i18n";
-import { applyParts, renderObs, renderOrca, renderSystem } from "./render";
+import { applyChatColors, applyParts, renderObs, renderOrca, renderSystem } from "./render";
 
 function bar(): HTMLElement {
   document.body.innerHTML = indexHtml.slice(indexHtml.indexOf("<body>") + 6, indexHtml.indexOf("</body>"));
@@ -113,5 +113,18 @@ describe("renderObs with parts", () => {
     const el = document.createElement("div");
     renderObs(el, live, { "obs.label": false });
     expect(el.textContent).toBe("1:23");
+  });
+});
+
+describe("chat colors", () => {
+  it("paints each counter and keeps padrão as today", () => {
+    const root = bar();
+    const orca = root.querySelector<HTMLElement>("#orca")!;
+    applyChatColors(orca, { waiting: "padrao", working: "azul", done: "#123456" });
+    expect(orca.style.getPropertyValue("--c-waiting")).toBe("");
+    expect(orca.style.getPropertyValue("--c-working")).toBe("#4ea1ff");
+    expect(orca.style.getPropertyValue("--c-done")).toBe("#123456");
+    applyChatColors(orca, { waiting: "padrao", working: "padrao", done: "padrao" });
+    expect(orca.style.getPropertyValue("--c-working")).toBe("");
   });
 });

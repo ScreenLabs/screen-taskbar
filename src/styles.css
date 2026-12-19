@@ -64,8 +64,16 @@ body {
 }
 
 .part.waiting {
-  color: #ffb02e;
+  color: var(--c-waiting, #ffb02e);
   font-weight: 600;
+}
+
+#orca-working {
+  color: var(--c-working, inherit);
+}
+
+#orca-done {
+  color: var(--c-done, inherit);
 }
 
 .part.overdue {
@@ -88,7 +96,7 @@ body {
 }
 
 .dot.waiting {
-  background: #ffb02e;
+  background: var(--c-waiting, #ffb02e);
   animation: blink 1.2s infinite;
 }
 

@@ -512,6 +512,19 @@ h4:not(:first-child) {
   background: color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
+.chat-color {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 4px 0;
+}
+
+.chat-color-name {
+  flex: none;
+  width: 92px;
+  font-size: 12px;
+}
+
 .parts-editor {
   margin-top: 8px;
 }

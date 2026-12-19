@@ -32,6 +32,24 @@ pub struct Config {
     pub language: Language,
     #[serde(deserialize_with = "lenient_parts")]
     pub parts: BTreeMap<String, bool>,
+    pub chat_colors: ChatColors,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ChatColors {
+    #[serde(deserialize_with = "lenient_accent")]
+    pub waiting: String,
+    #[serde(deserialize_with = "lenient_accent")]
+    pub working: String,
+    #[serde(deserialize_with = "lenient_accent")]
+    pub done: String,
+}
+
+impl Default for ChatColors {
+    fn default() -> Self {
+        Self { waiting: ACCENTS[0].to_string(), working: ACCENTS[0].to_string(), done: ACCENTS[0].to_string() }
+    }
 }
 
 #[derive(Deserialize)]
@@ -216,6 +234,7 @@ impl Default for Config {
             accent: ACCENTS[0].to_string(),
             language: Language::Auto,
             parts: BTreeMap::new(),
+            chat_colors: ChatColors::default(),
         }
     }
 }
@@ -271,6 +290,23 @@ pub fn save(path: &Path, config: &Config) -> anyhow::Result<()> {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn chat_colors_default_to_today() {
+        let config = Config::default();
+        assert_eq!((config.chat_colors.waiting.as_str(), config.chat_colors.working.as_str(), config.chat_colors.done.as_str()), ("padrao", "padrao", "padrao"));
+    }
+
+    #[test]
+    fn chat_colors_survive_a_bad_value() {
+        let path = temp_file("config.toml");
+        fs::write(&path, "accent = \"roxo\"\n[chat_colors]\nworking = \"verde\"\ndone = \"chartreuse\"\nwaiting = 3\n").unwrap();
+        let config = load(&path);
+        assert_eq!(config.chat_colors.working, "verde");
+        assert_eq!(config.chat_colors.done, "padrao");
+        assert_eq!(config.chat_colors.waiting, "padrao");
+        assert_eq!(config.accent, "roxo");
+    }
 
     #[test]
     fn compact_becomes_parts() {

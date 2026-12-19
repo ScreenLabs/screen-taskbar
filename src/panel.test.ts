@@ -25,7 +25,7 @@ vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ onFocusCha
 const show = { chats: true, orca: true, t3: true, screen: true, system: true, gpu: true, network: true, media: true, mic: true, obs: true };
 const order = ["orca", "screen", "system", "gpu", "network", "media", "mic", "obs"];
 const settings = { show, order, parts: {}, accent: "padrao", lang: "pt" };
-const config = { show, order, monitors: "all", parts: {} as Record<string, boolean>, notify_waiting: true, notify_done: true, notify_sound: false, autostart: true, accent: "padrao", language: "auto" };
+const config = { show, order, monitors: "all", parts: {} as Record<string, boolean>, chat_colors: { waiting: "padrao", working: "padrao", done: "padrao" }, notify_waiting: true, notify_done: true, notify_sound: false, autostart: true, accent: "padrao", language: "auto" };
 
 function languageGroup(): HTMLElement {
   const groups = Array.from(document.querySelectorAll<HTMLElement>("#settings-view [role=radiogroup].segment"));
@@ -132,5 +132,15 @@ describe("settings panel", () => {
     pieces()[0].click();
     await vi.waitFor(() => expect(pieces()[4].disabled).toBe(true));
     expect(pieces()[1].disabled).toBe(true);
+  });
+
+  it("picks a color for the working counter under Chats", async () => {
+    chipOf("orca").click();
+    await vi.waitFor(() => expect(document.querySelectorAll("#settings-view .chat-color").length).toBe(3));
+    const rows = Array.from(document.querySelectorAll<HTMLElement>("#settings-view .chat-color"));
+    expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual(["Esperando você", "Rodando", "Terminou"]);
+    expect(rows[1].querySelector("[aria-checked=true]")!.getAttribute("aria-label")).toBe("Padrão");
+    rows[1].querySelector<HTMLButtonElement>("[aria-label=Verde]")!.click();
+    expect(lastConfig().chat_colors).toEqual({ waiting: "padrao", working: "verde", done: "padrao" });
   });
 });

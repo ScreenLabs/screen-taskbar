@@ -70,6 +70,7 @@ struct BarSettings {
     show: Show,
     order: Vec<Widget>,
     parts: std::collections::BTreeMap<String, bool>,
+    chat_colors: config::ChatColors,
     accent: String,
     visualizer: bool,
     lang: i18n::Lang,
@@ -80,6 +81,7 @@ fn bar_settings(config: &Config) -> BarSettings {
         show: config.show,
         order: config.order.clone(),
         parts: parts::merged(&config.parts),
+        chat_colors: config.chat_colors.clone(),
         accent: config.accent.clone(),
         visualizer: config.visualizer,
         lang: i18n::current(config.language),
@@ -1115,6 +1117,8 @@ mod tests {
         config.show.gpu = false;
         let bar = bar_settings(&config);
         assert!(!bar.parts["screen.word"] && !bar.show.gpu);
+        config.chat_colors.done = "verde".into();
+        assert_eq!(bar_settings(&config).chat_colors.done, "verde");
         assert_eq!(bar.parts.len(), 26);
         assert_eq!(bar.order, config::Widget::ALL.to_vec());
     }
