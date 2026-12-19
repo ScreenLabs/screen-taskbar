@@ -1119,7 +1119,7 @@ mod tests {
         assert!(!bar.parts["screen.word"] && !bar.show.gpu);
         config.chat_colors.done = "verde".into();
         assert_eq!(bar_settings(&config).chat_colors.done, "verde");
-        assert_eq!(bar.parts.len(), 26);
+        assert_eq!(bar.parts.len(), 27);
         assert_eq!(bar.order, config::Widget::ALL.to_vec());
     }
 
