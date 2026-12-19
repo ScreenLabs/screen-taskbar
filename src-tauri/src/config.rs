@@ -60,10 +60,11 @@ pub enum Widget {
     Media,
     Mic,
     Obs,
+    Tray,
 }
 
 impl Widget {
-    pub const ALL: [Widget; 8] = [Widget::Orca, Widget::Screen, Widget::System, Widget::Gpu, Widget::Network, Widget::Media, Widget::Mic, Widget::Obs];
+    pub const ALL: [Widget; 9] = [Widget::Orca, Widget::Screen, Widget::System, Widget::Gpu, Widget::Network, Widget::Media, Widget::Mic, Widget::Obs, Widget::Tray];
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -111,6 +112,7 @@ pub struct Show {
     pub media: bool,
     pub mic: bool,
     pub obs: bool,
+    pub tray: bool,
 }
 
 impl Show {
@@ -125,7 +127,7 @@ impl Show {
 
 impl Default for Show {
     fn default() -> Self {
-        Self { chats: true, orca: true, t3: true, screen: true, system: true, gpu: true, network: true, media: true, mic: true, obs: true }
+        Self { chats: true, orca: true, t3: true, screen: true, system: true, gpu: true, network: true, media: true, mic: true, obs: true, tray: true }
     }
 }
 
@@ -153,7 +155,7 @@ impl Default for Config {
     }
 }
 
-fn app_data() -> PathBuf {
+pub(crate) fn app_data() -> PathBuf {
     std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir)
 }
 
@@ -246,7 +248,7 @@ mod tests {
     #[test]
     fn defaults_show_everything() {
         let config = Config::default();
-        assert_eq!(config.show, Show { chats: true, orca: true, t3: true, screen: true, system: true, gpu: true, network: true, media: true, mic: true, obs: true });
+        assert_eq!(config.show, Show { chats: true, orca: true, t3: true, screen: true, system: true, gpu: true, network: true, media: true, mic: true, obs: true, tray: true });
         assert!(config.notify_waiting);
         assert!(config.autostart);
     }
@@ -256,7 +258,7 @@ mod tests {
         let path = temp_file("config.toml");
         fs::write(&path, "[show]\nmedia = false\n").unwrap();
         let config = load(&path);
-        assert_eq!(config.show, Show { chats: true, orca: true, t3: true, screen: true, system: true, gpu: true, network: true, media: false, mic: true, obs: true });
+        assert_eq!(config.show, Show { chats: true, orca: true, t3: true, screen: true, system: true, gpu: true, network: true, media: false, mic: true, obs: true, tray: true });
         assert!(config.notify_waiting);
     }
 
@@ -293,7 +295,7 @@ mod tests {
         let path = temp_file("config.toml");
         fs::write(&path, "order = [\"media\", \"bogus\", \"media\", \"orca\"]\n").unwrap();
         let config = load(&path);
-        assert_eq!(config.order, vec![Widget::Media, Widget::Orca, Widget::Screen, Widget::System, Widget::Gpu, Widget::Network, Widget::Mic, Widget::Obs]);
+        assert_eq!(config.order, vec![Widget::Media, Widget::Orca, Widget::Screen, Widget::System, Widget::Gpu, Widget::Network, Widget::Mic, Widget::Obs, Widget::Tray]);
     }
 
     #[test]
@@ -302,7 +304,7 @@ mod tests {
         let mut config = Config::default();
         config.monitors = Monitors::Primary;
         config.compact = true;
-        config.order = vec![Widget::Network, Widget::Orca, Widget::Screen, Widget::System, Widget::Gpu, Widget::Media, Widget::Obs, Widget::Mic];
+        config.order = vec![Widget::Network, Widget::Orca, Widget::Screen, Widget::System, Widget::Gpu, Widget::Media, Widget::Obs, Widget::Mic, Widget::Tray];
         save(&path, &config).unwrap();
         assert_eq!(load(&path), config);
     }
@@ -319,11 +321,18 @@ mod tests {
     }
 
     #[test]
+    fn tray_widget_defaults_on() {
+        let config = Config::default();
+        assert!(config.show.tray);
+        assert_eq!(config.order.last(), Some(&Widget::Tray));
+    }
+
+    #[test]
     fn defaults_v4() {
         let config = Config::default();
         assert!(config.show.mic && config.show.obs);
         assert_eq!(config.accent, "padrao");
-        assert_eq!(config.order[config.order.len() - 2..], [Widget::Mic, Widget::Obs]);
+        assert_eq!(config.order[config.order.len() - 3..], [Widget::Mic, Widget::Obs, Widget::Tray]);
     }
 
     #[test]
@@ -331,7 +340,7 @@ mod tests {
         let path = temp_file("config.toml");
         fs::write(&path, "order = [\"media\", \"orca\"]\n").unwrap();
         let config = load(&path);
-        assert_eq!(config.order[config.order.len() - 2..], [Widget::Mic, Widget::Obs]);
+        assert_eq!(config.order[config.order.len() - 3..], [Widget::Mic, Widget::Obs, Widget::Tray]);
         assert!(config.show.mic && config.show.obs);
     }
 

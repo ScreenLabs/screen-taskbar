@@ -13,6 +13,7 @@ pub enum PanelKind {
     System,
     Media,
     Settings,
+    Tray,
 }
 
 #[derive(Debug, Default)]

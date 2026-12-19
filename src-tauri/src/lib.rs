@@ -15,6 +15,7 @@ mod placement;
 mod system;
 mod update;
 mod t3;
+mod tray;
 
 use agents::{Agent, Chip, ChipState, Notice, Source};
 use config::{Config, Show, Widget};
@@ -43,6 +44,7 @@ struct Snapshot {
     update: Option<UpdateOffer>,
     mic: Option<bool>,
     obs: Option<obs::ObsStatus>,
+    tray: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -767,6 +769,62 @@ fn create_bar(app: &AppHandle, label: &str, tray: isize) {
         placement::prepare_window(raw);
         placement::own_by_taskbar(raw, tray);
     }
+    let handle = app.clone();
+    let bar = label.to_string();
+    window.on_window_event(move |event| {
+        let tauri::WindowEvent::DragDrop(drag) = event else {
+            return;
+        };
+        match drag {
+            tauri::DragDropEvent::Enter { .. } | tauri::DragDropEvent::Over { .. } => {
+                let _ = handle.emit_to(bar.as_str(), "tray-drag", true);
+            }
+            tauri::DragDropEvent::Leave => {
+                let _ = handle.emit_to(bar.as_str(), "tray-drag", false);
+            }
+            tauri::DragDropEvent::Drop { paths, .. } => {
+                let _ = handle.emit_to(bar.as_str(), "tray-drag", false);
+                let incoming: Vec<String> = paths.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+                let path = tray::tray_path();
+                store_tray(&handle, tray::add(&tray::load(&path), &incoming));
+            }
+            _ => {}
+        }
+    });
+}
+
+fn store_tray(app: &AppHandle, list: Vec<String>) {
+    tray::save(&tray::tray_path(), &list);
+    app.state::<State>().snapshot.lock().unwrap().tray = list.len();
+    let _ = app.emit("tray", list.len());
+}
+
+fn current_tray() -> Vec<String> {
+    tray::prune(&tray::load(&tray::tray_path()), |path| std::path::Path::new(path).exists())
+}
+
+#[tauri::command]
+fn tray_list(app: AppHandle) -> Vec<tray::TrayItem> {
+    let list = current_tray();
+    let items = list.iter().map(|path| tray::describe(path, std::path::Path::new(path).is_dir())).collect();
+    store_tray(&app, list);
+    items
+}
+
+#[tauri::command]
+fn tray_remove(app: AppHandle, path: String) {
+    store_tray(&app, current_tray().into_iter().filter(|item| *item != path).collect());
+}
+
+#[tauri::command]
+fn tray_clear(app: AppHandle) {
+    store_tray(&app, Vec::new());
+}
+
+#[tauri::command]
+fn tray_open(path: String) {
+    use std::os::windows::process::CommandExt;
+    let _ = std::process::Command::new("explorer.exe").arg(&path).creation_flags(0x0800_0000).spawn();
 }
 
 fn remove_bar(app: &AppHandle, label: &str) {
@@ -853,12 +911,12 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(State {
             settings: Mutex::new(config.clone()),
-            snapshot: Mutex::new(Snapshot { settings: bar_settings(&config), ..Default::default() }),
+            snapshot: Mutex::new(Snapshot { settings: bar_settings(&config), tray: current_tray().len(), ..Default::default() }),
             ..Default::default()
         })
         .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
         .manage(config.clone())
-        .invoke_handler(tauri::generate_handler![snapshot, open_chat, reply, toggle_panel, panel_height, hide_panel, media_control, show_menu, panel_kind, media_art, media_volume, get_settings, set_settings, install_update, check_update, toggle_mic, focus_obs])
+        .invoke_handler(tauri::generate_handler![snapshot, open_chat, reply, toggle_panel, panel_height, hide_panel, media_control, show_menu, panel_kind, media_art, media_volume, get_settings, set_settings, install_update, check_update, toggle_mic, focus_obs, tray_list, tray_remove, tray_clear, tray_open])
         .setup(move |app| {
             if !cfg!(debug_assertions) {
                 std::thread::spawn(legacy::remove_old_install);
