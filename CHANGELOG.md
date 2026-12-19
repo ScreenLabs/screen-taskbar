@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.2
+
+- Se a barra fechar sozinha por algum motivo, ela **reabre em poucos segundos**. Sair pelo menu continua fechando de vez.
+- Quando isso acontece, o motivo fica guardado em `%APPDATA%\taskbar\crash.log`, pra gente achar e consertar a causa.
+
 ## 0.7.1
 
 - A barra não some mais de vez quando o Windows esconde a barra de tarefas por um instante (jogo em tela cheia, por exemplo). Ela volta sozinha.
