@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { setLang } from "./i18n";
 import { applyAccent, toggleSource, toggleWidget, widgetOn, hexToHue, hueToHex, formatDuration, renderMic, renderObs, updateTooltip } from "./render";
 
 describe("applyAccent", () => {
@@ -231,5 +232,44 @@ describe("renderObs issues", () => {
     const el = obs();
     renderObs(el, { ...base, issue: "serverOff" });
     expect(el.title).toContain("Ligue o servidor WebSocket no OBS");
+  });
+});
+
+describe("English widgets", () => {
+  afterEach(() => {
+    setLang("pt");
+  });
+
+  it("tooltips follow a language change on the next render", () => {
+    const el = document.createElement("button");
+    renderMic(el, true);
+    expect(el.title).toBe("Microfone mutado. Clique pra desmutar.");
+    setLang("en");
+    renderMic(el, true);
+    expect(el.title).toBe("Microphone muted. Click to unmute.");
+    expect(el.getAttribute("aria-label")).toBe("Microphone muted. Click to unmute.");
+    renderMic(el, false);
+    expect(el.title).toBe("Microphone on. Click to mute.");
+  });
+
+  it("update tooltip", () => {
+    setLang("en");
+    expect(updateTooltip("0.4.0", null)).toBe("Version 0.4.0 is available. Click to update now.");
+    expect(updateTooltip("0.4.0", "- a\n- b\n- c\n- d\n- e\n- f\n- g")).toBe("Version 0.4.0 is available\n\n• a\n• b\n• c\n• d\n• e\n…and 2 more\n\nClick to update now.");
+  });
+
+  it("OBS tooltips", () => {
+    setLang("en");
+    const idle = { connected: true, recording: false, recordMs: 0, streaming: false, streamMs: 0 };
+    const el = document.createElement("div");
+    renderObs(el, idle);
+    expect(el.title).toBe("OBS is open. Click to bring it up.");
+    renderObs(el, { ...idle, recording: true, recordMs: 65_000 });
+    expect(el.title).toBe("Click to open OBS.");
+    expect(el.textContent).toBe("REC 1:05");
+    renderObs(el, { ...idle, connected: false });
+    expect(el.title).toContain("Turn on the WebSocket server in OBS");
+    renderObs(el, { ...idle, connected: false, issue: "wrongPassword" });
+    expect(el.title).toContain("OBS rejected the WebSocket password");
   });
 });

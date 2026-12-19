@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { localize, setLang, texts } from "./i18n";
 import { BarSettings, Chip, MediaInfo, ScreenStatus, SystemStats, applyFit, applySettings, renderMedia, renderMic, ObsStatus, renderObs, UpdateOffer, updateTooltip, renderOrca, renderScreen, renderSystem } from "./render";
 
 interface Snapshot {
@@ -43,6 +44,11 @@ const updateEl = document.getElementById("update") as HTMLButtonElement;
 let chips: Chip[] = [];
 let compact = false;
 let stats: SystemStats | null = null;
+let mic: boolean | null = null;
+let obs: ObsStatus | null = null;
+let screen: ScreenStatus | null = null;
+let offer: UpdateOffer | null = null;
+let installing: string | null = null;
 
 function togglePanel(kind: "orca" | "system" | "media", anchor: HTMLElement) {
   invoke("toggle_panel", { kind, anchorX: anchor.getBoundingClientRect().left });
@@ -64,25 +70,58 @@ function showStats(next: SystemStats) {
   fit();
 }
 
-function showUpdate(offer: UpdateOffer | null) {
-  updateEl.hidden = offer === null;
-  updateEl.disabled = false;
-  updateEl.textContent = "↑ Atualizar";
-  if (offer) updateEl.title = updateTooltip(offer.version, offer.notes);
+function renderUpdate() {
+  updateEl.hidden = offer === null && installing === null;
+  updateEl.disabled = installing !== null;
+  if (installing !== null) {
+    updateEl.textContent = texts().updating;
+    updateEl.title = texts().installingVersion(installing);
+  } else {
+    updateEl.textContent = texts().update;
+    if (offer) updateEl.title = updateTooltip(offer.version, offer.notes);
+  }
+}
+
+function showUpdate(next: UpdateOffer | null) {
+  offer = next;
+  installing = null;
+  renderUpdate();
   fit();
 }
 
 function showInstalling(version: string) {
-  updateEl.hidden = false;
-  updateEl.disabled = true;
-  updateEl.textContent = "Atualizando…";
-  updateEl.title = `Instalando a versão ${version}`;
+  installing = version;
+  renderUpdate();
+  fit();
+}
+
+function showMic(next: boolean | null) {
+  mic = next;
+  renderMic(micEl, mic);
+  fit();
+}
+
+function showObs(next: ObsStatus | null) {
+  obs = next;
+  renderObs(obsEl, obs);
+  fit();
+}
+
+function showScreen(next: ScreenStatus) {
+  screen = next;
+  renderScreen(screenEl, screen);
   fit();
 }
 
 function showSettings(settings: BarSettings) {
   compact = settings.compact;
+  setLang(settings.lang);
+  localize(document);
   applySettings(root, settings);
+  renderUpdate();
+  renderMic(micEl, mic);
+  renderObs(obsEl, obs);
+  if (screen) renderScreen(screenEl, screen);
   if (stats) renderSystem(root, stats, compact);
   renderOrca(orcaEl, chips, Date.now(), compact);
   fit();
@@ -92,35 +131,26 @@ async function start() {
   const snapshot = await invoke<Snapshot>("snapshot");
   showSettings(snapshot.settings);
   if (snapshot.system) showStats(snapshot.system);
-  renderScreen(screenEl, snapshot.screen);
+  showScreen(snapshot.screen);
   showUpdate(snapshot.update);
   updateEl.addEventListener("click", () => invoke("install_update"));
   await listen<UpdateOffer | null>("update", (e) => showUpdate(e.payload));
   await listen<string>("update-installing", (e) => showInstalling(e.payload));
   renderMedia(mediaEl, snapshot.media);
-  renderMic(micEl, snapshot.mic);
-  renderObs(obsEl, snapshot.obs);
-  await listen<ObsStatus | null>("obs", (e) => {
-    renderObs(obsEl, e.payload);
-    fit();
-  });
+  showMic(snapshot.mic);
+  showObs(snapshot.obs);
+  await listen<ObsStatus | null>("obs", (e) => showObs(e.payload));
   obsEl.addEventListener("click", () => invoke("focus_obs"));
-  await listen<boolean | null>("mic", (e) => {
-    renderMic(micEl, e.payload);
-    fit();
-  });
+  await listen<boolean | null>("mic", (e) => showMic(e.payload));
   micEl.addEventListener("click", () =>
     invoke<boolean | null>("toggle_mic").then((muted) => {
-      if (muted !== null) renderMic(micEl, muted);
+      if (muted !== null) showMic(muted);
     }),
   );
   showChips(demo ? demoChips() : snapshot.chips);
 
   await listen<SystemStats>("system", (e) => showStats(e.payload));
-  await listen<ScreenStatus>("screen", (e) => {
-    renderScreen(screenEl, e.payload);
-    fit();
-  });
+  await listen<ScreenStatus>("screen", (e) => showScreen(e.payload));
   if (!demo)
     await listen<Chip[]>("orca", (e) => showChips(e.payload));
   setInterval(() => showChips(chips), 30_000);

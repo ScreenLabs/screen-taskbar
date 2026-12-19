@@ -1,3 +1,5 @@
+import { Lang, formatNumber, texts } from "./i18n";
+
 export type ChipState = "waiting" | "working" | "done";
 
 export type AgentKind = "chat" | "terminal";
@@ -40,13 +42,11 @@ export interface SystemStats {
 
 const KB = 1024;
 const MB = 1024 * 1024;
-const oneDecimal = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-
 export function formatRate(bps: number, compact: boolean): string {
   const mb = bps / MB;
-  if (compact) return oneDecimal.format(mb);
+  if (compact) return formatNumber(mb, 1);
   if (bps < MB) return `${Math.round(bps / KB)} KB/s`;
-  return mb < 10 ? `${oneDecimal.format(mb)} MB/s` : `${Math.round(mb)} MB/s`;
+  return mb < 10 ? `${formatNumber(mb, 1)} MB/s` : `${Math.round(mb)} MB/s`;
 }
 
 export const OVERDUE_MS = 600_000;
@@ -57,8 +57,6 @@ export interface Indicator {
   done: number;
   overdue: boolean;
 }
-
-const numberFormat = new Intl.NumberFormat("pt-BR");
 
 export interface MediaInfo {
   title: string;
@@ -108,14 +106,12 @@ export interface TopProcesses {
   memory: ProcRow[];
 }
 
-const gbFormat = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-
 export function formatMemory(mb: number): string {
-  return mb < 1024 ? `${mb} MB` : `${gbFormat.format(mb / 1024)} GB`;
+  return mb < 1024 ? `${mb} MB` : `${formatNumber(mb / 1024, 1)} GB`;
 }
 
 export function formatOnline(n: number | null): string {
-  return n === null ? "—" : numberFormat.format(n);
+  return n === null ? "—" : formatNumber(n);
 }
 
 export function truncate(title: string, max = 18): string {
@@ -133,9 +129,13 @@ export function indicator(chips: Chip[], nowMs: number): Indicator {
   };
 }
 
+function minutesSince(nowMs: number, atMs: number): number {
+  return Math.floor(Math.max(nowMs - atMs, 0) / 60_000);
+}
+
 export function ago(nowMs: number, atMs: number): string {
-  const minutes = Math.floor(Math.max(nowMs - atMs, 0) / 60_000);
-  if (minutes < 1) return "agora";
+  const minutes = minutesSince(nowMs, atMs);
+  if (minutes < 1) return texts().now;
   if (minutes < 60) return `${minutes} min`;
   return `${Math.floor(minutes / 60)} h`;
 }
@@ -145,14 +145,13 @@ export interface PanelSection {
   chips: Chip[];
 }
 
-const sectionTitles: [ChipState, string][] = [
-  ["waiting", "Esperando você"],
-  ["working", "Rodando"],
-  ["done", "Terminou"],
-];
-
 export function panelSections(chips: Chip[]): PanelSection[] {
-  return sectionTitles
+  const titles: [ChipState, string][] = [
+    ["waiting", texts().sectionWaiting],
+    ["working", texts().sectionWorking],
+    ["done", texts().sectionDone],
+  ];
+  return titles
     .map(([state, title]) => ({
       title,
       chips: chips.filter((c) => c.state === state).sort((a, b) => b.updatedAtMs - a.updatedAtMs),
@@ -162,8 +161,13 @@ export function panelSections(chips: Chip[]): PanelSection[] {
 
 export function rowTime(chip: Chip, nowMs: number): string {
   const label = ago(nowMs, chip.updatedAtMs);
-  if (chip.failed) return label === "agora" ? "falhou agora" : `falhou há ${label}`;
-  return chip.state === "waiting" && label !== "agora" ? `esperando há ${label}` : label;
+  const justNow = minutesSince(nowMs, chip.updatedAtMs) < 1;
+  if (chip.failed) return justNow ? texts().failedNow : texts().failedAgo(label);
+  return chip.state === "waiting" && !justNow ? texts().waitingFor(label) : label;
+}
+
+export function chipTitle(chip: Chip): string {
+  return chip.title.trim() || texts().untitled;
 }
 
 function setText(el: Element, text: string) {
@@ -179,9 +183,9 @@ function setPart(root: HTMLElement, selector: string, count: number, text: strin
 export function orcaTexts(ind: Indicator, compact: boolean): { waiting: string; working: string; done: string } {
   if (compact) return { waiting: `${ind.waiting}`, working: `${ind.working}`, done: `${ind.done}` };
   return {
-    waiting: `${ind.waiting} esperando você`,
-    working: `${ind.working} rodando`,
-    done: ind.done === 1 ? "1 terminou" : `${ind.done} terminaram`,
+    waiting: texts().countWaiting(ind.waiting),
+    working: texts().countWorking(ind.working),
+    done: texts().countDone(ind.done),
   };
 }
 
@@ -221,17 +225,6 @@ export interface Show {
   obs: boolean;
 }
 
-export const widgetLabels: Record<Widget, string> = {
-  orca: "Chats (Orca e T3)",
-  screen: "Screen",
-  system: "CPU e RAM",
-  gpu: "GPU",
-  network: "Rede",
-  media: "Música",
-  mic: "Microfone",
-  obs: "OBS",
-};
-
 export function widgetOn(show: Show, widget: Widget): boolean {
   return widget === "orca" ? show.chats && (show.orca || show.t3) : show[widget];
 }
@@ -260,6 +253,7 @@ export interface BarSettings {
   order: Widget[];
   compact: boolean;
   accent: AccentSetting;
+  lang: Lang;
 }
 
 export const accents: Record<Accent, string> = {
@@ -272,18 +266,6 @@ export const accents: Record<Accent, string> = {
   vermelho: "#f87171",
   ciano: "#22d3ee",
   amarelo: "#facc15",
-};
-
-export const accentNames: Record<Accent, string> = {
-  padrao: "Padrão",
-  azul: "Azul",
-  verde: "Verde",
-  roxo: "Roxo",
-  rosa: "Rosa",
-  laranja: "Laranja",
-  vermelho: "Vermelho",
-  ciano: "Ciano",
-  amarelo: "Amarelo",
 };
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
@@ -405,9 +387,9 @@ export function updateTooltip(version: string, notes: string | null): string {
     .filter((line) => line.length > 0);
   const items = all.filter((line) => /^[-*]\s+/.test(line));
   const picked = (items.length > 0 ? items : all).map((line) => line.replace(/^[-*]\s+/, "• "));
-  const lines = picked.length > TOOLTIP_ITEMS ? [...picked.slice(0, TOOLTIP_ITEMS), `…e mais ${picked.length - TOOLTIP_ITEMS}`] : picked;
-  if (lines.length === 0) return `Versão ${version} disponível. Clique pra atualizar agora.`;
-  return `Versão ${version} disponível\n\n${lines.join("\n")}\n\nClique pra atualizar agora.`;
+  const lines = picked.length > TOOLTIP_ITEMS ? [...picked.slice(0, TOOLTIP_ITEMS), texts().andMore(picked.length - TOOLTIP_ITEMS)] : picked;
+  if (lines.length === 0) return `${texts().versionAvailable(version)}. ${texts().clickToUpdate}`;
+  return `${texts().versionAvailable(version)}\n\n${lines.join("\n")}\n\n${texts().clickToUpdate}`;
 }
 
 export interface ObsStatus {
@@ -420,12 +402,6 @@ export interface ObsStatus {
 }
 
 export type ObsIssue = "serverOff" | "wrongPassword" | "unreachable";
-
-const OBS_ISSUE_TITLES: Record<ObsIssue, string> = {
-  serverOff: "Ligue o servidor WebSocket no OBS (Ferramentas › Configurações do WebSocket) pra ver REC e LIVE aqui.",
-  wrongPassword: "O OBS recusou a senha do WebSocket. Confira em Ferramentas › Configurações do WebSocket e clique em Aplicar.",
-  unreachable: "Conectando ao OBS…",
-};
 
 export function formatDuration(ms: number): string {
   const total = Math.floor(ms / 1000);
@@ -454,13 +430,13 @@ export function renderObs(el: HTMLElement, status: ObsStatus | null) {
   const live = parts.length > 0;
   el.classList.toggle("live", live);
   el.replaceChildren(...(live ? parts : [obsPart("OBS", false)]));
-  el.title = !status.connected ? OBS_ISSUE_TITLES[status.issue ?? "serverOff"] : live ? "Clique pra abrir o OBS." : "OBS aberto. Clique pra abrir.";
+  el.title = !status.connected ? texts().obsIssues[status.issue ?? "serverOff"] : live ? texts().obsLive : texts().obsOpen;
 }
 
 export function renderMic(el: HTMLElement, muted: boolean | null) {
   el.hidden = muted === null;
   el.classList.toggle("muted", muted === true);
-  el.title = muted ? "Microfone mutado. Clique pra desmutar." : "Microfone ligado. Clique pra mutar.";
+  el.title = muted ? texts().micMuted : texts().micOn;
   el.setAttribute("aria-label", el.title);
 }
 

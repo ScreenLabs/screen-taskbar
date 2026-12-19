@@ -68,7 +68,21 @@ pub struct Notice {
     pub body: String,
 }
 
-const NO_TITLE: &str = "Sem título";
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ReplyError {
+    Empty,
+    OrcaInvalid,
+    OrcaUnknownChat,
+    OrcaRefused,
+    OrcaUnreachable,
+    T3UnknownThread,
+    T3Closed,
+    T3NeedsApp,
+    T3Refused,
+    T3Unreachable,
+}
+
 const NOTICE_BODY_CHARS: usize = 120;
 
 fn rank(state: ChipState) -> u8 {
@@ -95,7 +109,7 @@ pub fn visible_chips(
         .map(|agent| Chip {
             source: agent.source,
             id: agent.id.clone(),
-            title: display_title(&agent.title),
+            title: agent.title.trim().to_string(),
             state: agent.state,
             updated_at_ms: agent.updated_at_ms,
             kind: agent.kind,
@@ -108,11 +122,6 @@ pub fn visible_chips(
         .collect();
     chips.sort_by(|a, b| rank(a.state).cmp(&rank(b.state)).then(b.updated_at_ms.cmp(&a.updated_at_ms)));
     chips
-}
-
-fn display_title(title: &str) -> String {
-    let title = title.trim();
-    if title.is_empty() { NO_TITLE.into() } else { title.into() }
 }
 
 pub fn wanted_notices(notices: Vec<Notice>, waiting: bool, done: bool) -> Vec<Notice> {
@@ -151,22 +160,22 @@ pub fn transitions(previous: Option<&[Agent]>, next: &[Agent]) -> Vec<Notice> {
     next.iter()
         .filter_map(|agent| {
             let before = previous.iter().find(|p| p.id == agent.id).map(|p| p.state);
-            let title = display_title(&agent.title);
+            let title = agent.title.trim().to_string();
             match (before, agent.state) {
                 (Some(ChipState::Waiting), ChipState::Waiting) => None,
                 (_, ChipState::Waiting) => Some(Notice {
                     kind: NoticeKind::Waiting,
-                    title: format!("{title} precisa de você"),
+                    title,
                     body: notice_body(&agent.last_message),
                 }),
                 (Some(state), ChipState::Done) if state != ChipState::Done && agent.failed => Some(Notice {
                     kind: NoticeKind::Failed,
-                    title: format!("{title} falhou"),
+                    title,
                     body: String::new(),
                 }),
                 (Some(state), ChipState::Done) if state != ChipState::Done => Some(Notice {
                     kind: NoticeKind::Done,
-                    title: format!("{title} terminou"),
+                    title,
                     body: String::new(),
                 }),
                 _ => None,
@@ -205,7 +214,15 @@ mod tests {
     #[test]
     fn failed_run_says_falhou() {
         let notices = transitions(Some(&[agent(ChipState::Working, false)]), &[agent(ChipState::Done, true)]);
-        assert_eq!(notices, vec![Notice { kind: NoticeKind::Failed, title: "Loja falhou".into(), body: String::new() }]);
+        assert_eq!(notices, vec![Notice { kind: NoticeKind::Failed, title: "Loja".into(), body: String::new() }]);
+    }
+
+    #[test]
+    fn reply_errors_are_codes() {
+        assert_eq!(serde_json::to_value(ReplyError::OrcaUnknownChat).unwrap(), "orcaUnknownChat");
+        assert_eq!(serde_json::to_value(ReplyError::T3UnknownThread).unwrap(), "t3UnknownThread");
+        assert_eq!(serde_json::to_value(ReplyError::T3NeedsApp).unwrap(), "t3NeedsApp");
+        assert_eq!(serde_json::to_value(ReplyError::Empty).unwrap(), "empty");
     }
 
     #[test]
@@ -218,13 +235,13 @@ mod tests {
     #[test]
     fn notices_filtered_by_type() {
         let notices = vec![
-            Notice { kind: NoticeKind::Waiting, title: "a precisa de você".into(), body: String::new() },
-            Notice { kind: NoticeKind::Done, title: "b terminou".into(), body: String::new() },
-            Notice { kind: NoticeKind::Failed, title: "c falhou".into(), body: String::new() },
+            Notice { kind: NoticeKind::Waiting, title: "a".into(), body: String::new() },
+            Notice { kind: NoticeKind::Done, title: "b".into(), body: String::new() },
+            Notice { kind: NoticeKind::Failed, title: "c".into(), body: String::new() },
         ];
         assert_eq!(wanted_notices(notices.clone(), true, false).len(), 1);
         let done = wanted_notices(notices.clone(), false, true);
-        assert_eq!(done.iter().map(|n| n.title.as_str()).collect::<Vec<_>>(), vec!["b terminou", "c falhou"]);
+        assert_eq!(done.iter().map(|n| n.title.as_str()).collect::<Vec<_>>(), vec!["b", "c"]);
         assert!(wanted_notices(notices, false, false).is_empty());
     }
 

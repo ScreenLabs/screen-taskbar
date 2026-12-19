@@ -1,4 +1,4 @@
-use crate::agents::{Agent, AgentKind, ChipState, Source};
+use crate::agents::{Agent, AgentKind, ChipState, ReplyError, Source};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const FETCH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
@@ -86,24 +86,22 @@ pub fn send_args(id: &str, text: &str) -> Vec<String> {
     vec!["agent".into(), "send".into(), "--id".into(), id.into(), format!("--text={text}"), "--json".into()]
 }
 
-const INVALID_SEND: &str = "Resposta inválida do Orca";
-
-pub fn parse_send_result(json: &str) -> Result<(), String> {
-    let value: serde_json::Value = serde_json::from_str(json).map_err(|_| INVALID_SEND.to_string())?;
+pub fn parse_send_result(json: &str) -> Result<(), ReplyError> {
+    let value: serde_json::Value = serde_json::from_str(json).map_err(|_| ReplyError::OrcaInvalid)?;
     match value.get("ok").and_then(|ok| ok.as_bool()) {
         Some(true) => Ok(()),
         Some(false) => Err(match value.pointer("/error/code").and_then(|c| c.as_str()) {
-            Some("agent_unknown") => "Chat não encontrado no Orca".into(),
-            _ => "O Orca recusou a resposta".into(),
+            Some("agent_unknown") => ReplyError::OrcaUnknownChat,
+            _ => ReplyError::OrcaRefused,
         }),
-        None => Err(INVALID_SEND.into()),
+        None => Err(ReplyError::OrcaInvalid),
     }
 }
 
-pub async fn send_reply(cli: &str, id: &str, text: &str) -> Result<(), String> {
+pub async fn send_reply(cli: &str, id: &str, text: &str) -> Result<(), ReplyError> {
     match run_cli(cli, &send_args(id, text), "send").await {
         Ok((_, json)) => parse_send_result(&json),
-        Err(_) => Err("Não consegui falar com o Orca".into()),
+        Err(_) => Err(ReplyError::OrcaUnreachable),
     }
 }
 
@@ -187,7 +185,7 @@ mod tests {
         let mut now = agent("a", "Loja", ChipState::Waiting, NOW);
         now.last_message = "A ou B?".into();
         let notices = transitions(Some(&before), &[now]);
-        assert_eq!(notices, vec![Notice { kind: NoticeKind::Waiting, title: "Loja precisa de você".into(), body: "A ou B?".into() }]);
+        assert_eq!(notices, vec![Notice { kind: NoticeKind::Waiting, title: "Loja".into(), body: "A ou B?".into() }]);
     }
 
     #[test]
@@ -207,14 +205,14 @@ mod tests {
     fn transitions_working_to_done() {
         let before = [agent("a", "Loja", ChipState::Working, NOW)];
         let notices = transitions(Some(&before), &[agent("a", "Loja", ChipState::Done, NOW)]);
-        assert_eq!(notices, vec![Notice { kind: NoticeKind::Done, title: "Loja terminou".into(), body: String::new() }]);
+        assert_eq!(notices, vec![Notice { kind: NoticeKind::Done, title: "Loja".into(), body: String::new() }]);
         assert!(transitions(Some(&[]), &[agent("b", "Nova", ChipState::Done, NOW)]).is_empty());
     }
 
     #[test]
-    fn transitions_empty_title_is_sem_titulo() {
+    fn transitions_empty_title_stays_empty() {
         let notices = transitions(Some(&[]), &[agent("a", " ", ChipState::Waiting, NOW)]);
-        assert_eq!(notices[0].title, "Sem título precisa de você");
+        assert_eq!(notices[0].title, "");
     }
 
     #[test]
@@ -293,10 +291,10 @@ mod tests {
     }
 
     #[test]
-    fn empty_title_becomes_sem_titulo() {
+    fn empty_title_is_left_for_the_window_to_name() {
         let agents = vec![agent("x", "  ", ChipState::Working, NOW)];
         let chips = visible_chips(&agents, NOW, &HashMap::new(), WINDOW);
-        assert_eq!(chips[0].title, "Sem título");
+        assert_eq!(chips[0].title, "");
     }
 
     #[tokio::test]
@@ -321,9 +319,9 @@ mod tests {
     #[test]
     fn parse_send_error() {
         let json = r#"{"ok":false,"error":{"code":"agent_unknown","message":"No agent x"}}"#;
-        assert_eq!(parse_send_result(json), Err("Chat não encontrado no Orca".to_string()));
+        assert_eq!(parse_send_result(json), Err(ReplyError::OrcaUnknownChat));
         let other = r#"{"ok":false,"error":{"code":"something_else","message":"English text"}}"#;
-        assert_eq!(parse_send_result(other), Err("O Orca recusou a resposta".to_string()));
+        assert_eq!(parse_send_result(other), Err(ReplyError::OrcaRefused));
     }
 
     #[test]
@@ -342,7 +340,7 @@ mod tests {
 
     #[test]
     fn parse_send_garbage() {
-        assert_eq!(parse_send_result("nope"), Err("Resposta inválida do Orca".to_string()));
+        assert_eq!(parse_send_result("nope"), Err(ReplyError::OrcaInvalid));
     }
 
     #[test]

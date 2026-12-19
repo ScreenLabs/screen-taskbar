@@ -2,7 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Accent, AccentSetting, BarSettings, Chip, accentNames, accents, applyAccent, hexToHue, hueToHex, isCustomAccent, toggleSource, toggleWidget, widgetOn, MediaDetails, OVERDUE_MS, ProcRow, Show, TopProcesses, Widget, formatClock, formatMemory, moveItem, panelSections, rowTime, sourceNames, widgetLabels } from "./render";
+import { Lang, LanguageSetting, languageOptions, localize, replyError, setLang, texts } from "./i18n";
+import { Accent, AccentSetting, BarSettings, Chip, accents, applyAccent, chipTitle, hexToHue, hueToHex, isCustomAccent, toggleSource, toggleWidget, widgetOn, MediaDetails, OVERDUE_MS, ProcRow, Show, TopProcesses, Widget, formatClock, formatMemory, moveItem, panelSections, rowTime, sourceNames } from "./render";
 
 type PanelKind = "orca" | "system" | "media" | "settings";
 
@@ -16,6 +17,7 @@ interface Config {
   notify_sound: boolean;
   autostart: boolean;
   accent: AccentSetting;
+  language: LanguageSetting;
   [key: string]: unknown;
 }
 type ReplyMode = "reply" | "hint" | "none";
@@ -136,7 +138,7 @@ function buildReply(row: Row, chip: Chip, mode: ReplyMode) {
   row.box.hidden = mode === "none";
   if (mode === "hint") {
     const hint = el("div", "hint");
-    hint.textContent = `Responda no ${sourceNames[chip.source]}`;
+    hint.textContent = texts().replyIn(sourceNames[chip.source]);
     row.box.append(hint);
     row.box.classList.remove("reply-box");
     return;
@@ -144,7 +146,7 @@ function buildReply(row: Row, chip: Chip, mode: ReplyMode) {
   row.box.classList.add("reply-box");
   if (mode === "none") return;
   const input = el("input");
-  input.placeholder = "Responder…";
+  input.placeholder = texts().replyPlaceholder;
   input.spellcheck = false;
   const status = el("div", "status");
   status.hidden = true;
@@ -164,9 +166,9 @@ function send(chip: Chip, input: HTMLInputElement, status: HTMLElement) {
   invoke("reply", { source: chip.source, id: chip.id, text: input.value })
     .then(() => {
       input.value = "";
-      showStatus(status, "Enviado", "ok");
+      showStatus(status, texts().sent, "ok");
     })
-    .catch((error) => showStatus(status, String(error), "err"))
+    .catch((error) => showStatus(status, replyError(error), "err"))
     .finally(() => {
       input.disabled = false;
       input.focus();
@@ -183,7 +185,7 @@ function showStatus(status: HTMLElement, text: string, tone: "ok" | "err") {
 function updateRow(row: Row, chip: Chip, nowMs: number) {
   const overdue = chip.state === "waiting" && nowMs - chip.updatedAtMs >= OVERDUE_MS;
   row.dot.className = `dot ${chip.state}${overdue || chip.failed ? " overdue" : ""}`;
-  setText(row.title, chip.title);
+  setText(row.title, chipTitle(chip));
   setText(row.time, rowTime(chip, nowMs));
   row.time.classList.toggle("overdue", overdue || chip.failed);
   setText(row.place, [chip.repo, chip.workspace].filter(Boolean).join(" · "));
@@ -207,7 +209,7 @@ function renderOrca() {
     orcaView.replaceChildren();
     if (sections.length === 0) {
       const empty = el("div", "empty");
-      empty.textContent = "Nenhum chat ativo";
+      empty.textContent = texts().noChats;
       orcaView.append(empty);
     }
     for (const section of sections) {
@@ -243,12 +245,12 @@ function processList(title: string, rows: ProcRow[], value: (row: ProcRow) => st
 function renderSystem(top: TopProcesses | null) {
   if (!top) {
     const loading = el("div", "empty");
-    loading.textContent = "Medindo…";
+    loading.textContent = texts().measuring;
     systemView.replaceChildren(loading);
   } else {
     systemView.replaceChildren(
       ...processList("CPU", top.cpu, (row) => `${Math.round(row.cpuPercent)}%`),
-      ...processList("Memória", top.memory, (row) => formatMemory(row.memoryMb)),
+      ...processList(texts().memory, top.memory, (row) => formatMemory(row.memoryMb)),
     );
   }
   reportHeight();
@@ -295,17 +297,6 @@ function renderMedia(details: MediaDetails | null) {
     reportHeight();
   }
 }
-
-const chipLabels: Record<Widget, string> = {
-  orca: "Chats",
-  screen: "Screen",
-  system: "CPU e RAM",
-  gpu: "GPU",
-  network: "Rede",
-  media: "Música",
-  mic: "Mic",
-  obs: "OBS",
-};
 
 const chipIcons: Record<Widget, string> = {
   orca: '<path d="M3 4h10v7H7l-3 2.5V11H3z"/>',
@@ -368,16 +359,16 @@ function widgetChip(widget: Widget, current: Config): HTMLButtonElement {
   const chip = el("button", on ? "bar-chip" : "bar-chip off");
   chip.dataset.widget = widget;
   chip.setAttribute("aria-pressed", String(on));
-  chip.title = `${widgetLabels[widget]}: ${on ? "ligado" : "desligado"}. Clique pra ${on ? "desligar" : "ligar"}, arraste pra mudar a ordem.`;
+  chip.title = texts().widgetHint(texts().widgets[widget], on);
   chip.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">${chipIcons[widget]}</svg>`;
-  chip.append(chipLabels[widget]);
+  chip.append(texts().chips[widget]);
   return chip;
 }
 
 function miniBar(current: Config): HTMLElement {
   const bar = el("div", "mini-bar");
   bar.setAttribute("role", "group");
-  bar.setAttribute("aria-label", "Partes da barra");
+  bar.setAttribute("aria-label", texts().barParts);
   for (const widget of current.order) {
     const chip = widgetChip(widget, current);
     chip.addEventListener("pointerdown", (event) => startDrag(event, bar, chip, current));
@@ -516,10 +507,10 @@ function chatPills(current: Config): HTMLElement {
 function monitorChoice(current: Config): HTMLElement {
   const segment = el("div", "segment");
   segment.setAttribute("role", "radiogroup");
-  segment.setAttribute("aria-label", "Monitores");
+  segment.setAttribute("aria-label", texts().monitors);
   const options: [Config["monitors"], string][] = [
-    ["all", "Todos"],
-    ["primary", "Só o principal"],
+    ["all", texts().monitorsAll],
+    ["primary", texts().monitorsPrimary],
   ];
   for (const [value, label] of options) {
     const button = el("button", "segment-option");
@@ -534,19 +525,36 @@ function monitorChoice(current: Config): HTMLElement {
   return segment;
 }
 
+function languageChoice(current: Config): HTMLElement {
+  const segment = el("div", "segment");
+  segment.setAttribute("role", "radiogroup");
+  segment.setAttribute("aria-label", texts().language);
+  for (const [value, label] of languageOptions()) {
+    const button = el("button", "segment-option");
+    button.textContent = label;
+    button.setAttribute("role", "radio");
+    button.setAttribute("aria-checked", String(current.language === value));
+    button.addEventListener("click", () => {
+      if (current.language !== value) save({ ...current, language: value });
+    });
+    segment.append(button);
+  }
+  return segment;
+}
+
 let customOpen = false;
 
 function accentChoice(current: Config): HTMLElement[] {
   const custom = isCustomAccent(current.accent);
   const swatches = el("div", "swatches");
   swatches.setAttribute("role", "radiogroup");
-  swatches.setAttribute("aria-label", "Cor de destaque");
+  swatches.setAttribute("aria-label", texts().accentColor);
   for (const accent of Object.keys(accents) as Accent[]) {
     const button = el("button", accent === "padrao" ? "swatch padrao" : "swatch");
     if (accent !== "padrao") button.style.background = accents[accent];
-    button.title = accentNames[accent];
+    button.title = texts().accents[accent];
     button.setAttribute("role", "radio");
-    button.setAttribute("aria-label", accentNames[accent]);
+    button.setAttribute("aria-label", texts().accents[accent]);
     button.setAttribute("aria-checked", String(current.accent === accent));
     button.addEventListener("click", () => {
       customOpen = false;
@@ -556,9 +564,9 @@ function accentChoice(current: Config): HTMLElement[] {
     swatches.append(button);
   }
   const customButton = el("button", "swatch custom");
-  customButton.title = "Personalizada";
+  customButton.title = texts().custom;
   customButton.setAttribute("role", "radio");
-  customButton.setAttribute("aria-label", "Cor personalizada");
+  customButton.setAttribute("aria-label", texts().customColor);
   customButton.setAttribute("aria-checked", String(custom));
   if (custom) customButton.style.setProperty("--custom", current.accent);
   customButton.addEventListener("click", () => {
@@ -573,7 +581,7 @@ function accentChoice(current: Config): HTMLElement[] {
   slider.min = "0";
   slider.max = "359";
   slider.value = String(hexToHue(current.accent));
-  slider.setAttribute("aria-label", "Escolher a cor");
+  slider.setAttribute("aria-label", texts().pickColor);
   slider.addEventListener("input", () => {
     const color = hueToHex(Number(slider.value));
     applyAccent(document.documentElement, color);
@@ -588,21 +596,21 @@ function accentChoice(current: Config): HTMLElement[] {
 function checkForUpdate(button: HTMLButtonElement, status: HTMLElement) {
   button.disabled = true;
   status.classList.remove("err");
-  status.textContent = "Procurando…";
+  status.textContent = texts().checking;
   reportHeight();
   invoke<string | null>("check_update")
     .then((found) => {
       if (found) {
-        status.textContent = `Atualizando pra versão ${found}…`;
+        status.textContent = texts().updatingTo(found);
         invoke("install_update");
       } else {
-        status.textContent = "Você está na versão mais nova";
+        status.textContent = texts().upToDate;
         button.disabled = false;
       }
     })
-    .catch((error) => {
+    .catch(() => {
       status.classList.add("err");
-      status.textContent = String(error);
+      status.textContent = texts().updateCheckFailed;
       button.disabled = false;
     })
     .finally(reportHeight);
@@ -614,25 +622,25 @@ function renderSettings() {
   const noChats = !widgetOn(current.show, "orca");
   const title = el("div", "set-title");
   const titleText = el("span");
-  titleText.textContent = "Configurações";
+  titleText.textContent = texts().settings;
   const titleVersion = el("span", "set-version");
   titleVersion.textContent = version;
   title.append(titleText, titleVersion);
   const help = el("div", "set-help");
-  help.textContent = "Clique pra ligar ou desligar · arraste pra mudar a ordem";
+  help.textContent = texts().settingsHelp;
   const notices: HTMLElement[] = [
-    settingRow("Quando precisa de você", current.notify_waiting, (next) => save({ ...current, notify_waiting: next }), noChats),
-    settingRow("Quando termina", current.notify_done, (next) => save({ ...current, notify_done: next }), noChats),
-    settingRow("Com som", current.notify_sound, (next) => save({ ...current, notify_sound: next }), noChats),
+    settingRow(texts().notifyWaiting, current.notify_waiting, (next) => save({ ...current, notify_waiting: next }), noChats),
+    settingRow(texts().notifyDone, current.notify_done, (next) => save({ ...current, notify_done: next }), noChats),
+    settingRow(texts().notifySound, current.notify_sound, (next) => save({ ...current, notify_sound: next }), noChats),
   ];
   if (noChats) {
     const hint = el("div", "set-help");
-    hint.textContent = "Ligue o Orca ou o T3 pra receber avisos";
+    hint.textContent = texts().noticesNeedChats;
     notices.push(hint);
   }
   const footer = el("div", "set-footer");
   const checkButton = el("button", "link-button");
-  checkButton.textContent = "Procurar atualização";
+  checkButton.textContent = texts().checkForUpdate;
   const checkStatus = el("div", "set-help set-status");
   checkButton.addEventListener("click", () => checkForUpdate(checkButton, checkStatus));
   footer.append(checkButton);
@@ -640,15 +648,16 @@ function renderSettings() {
     title,
     miniBar(current),
     help,
-    group("Chats", chatPills(current)),
-    group("Monitores", monitorChoice(current)),
+    group(texts().chatsGroup, chatPills(current)),
+    group(texts().monitors, monitorChoice(current)),
     group(
-      "Aparência",
+      texts().appearance,
       ...accentChoice(current),
-      settingRow("Modo compacto", current.compact, (next) => save({ ...current, compact: next }), false, "Só ícones e números"),
+      settingRow(texts().compactMode, current.compact, (next) => save({ ...current, compact: next }), false, texts().compactDetail),
     ),
-    group("Avisos", ...notices),
-    settingRow("Iniciar com o Windows", current.autostart, (next) => save({ ...current, autostart: next })),
+    group(texts().language, languageChoice(current)),
+    group(texts().notices, ...notices),
+    settingRow(texts().startWithWindows, current.autostart, (next) => save({ ...current, autostart: next })),
     footer,
     checkStatus,
   );
@@ -676,9 +685,21 @@ function show(next: PanelKind) {
   }
 }
 
+function applyLanguage(lang: Lang) {
+  if (!setLang(lang)) return;
+  localize(document);
+  structure = "";
+  for (const row of rows.values()) row.mode = null;
+  if (kind === "orca") renderOrca();
+  else if (kind === "settings") renderSettings();
+}
+
 async function start() {
   const snapshot = await invoke<Snapshot>("snapshot");
   chips = snapshot.chips;
+  setLang(snapshot.settings.lang);
+  localize(document);
+  await listen<BarSettings>("settings", (event) => applyLanguage(event.payload.lang));
   await listen<MediaDetails | null>("media-details", (event) => {
     if (kind === "media") renderMedia(event.payload);
   });
