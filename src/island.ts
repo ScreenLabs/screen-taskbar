@@ -93,6 +93,7 @@ export function islandPlayer(el: HTMLElement, act: (island: Island) => void): Is
     },
     hold(island) {
       if (island) {
+        if (held) return;
         held = true;
         window.clearTimeout(timer);
         open(island);

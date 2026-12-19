@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Island, islandPlayer } from "./island";
+import { renderTrayCount } from "./tray";
 import { BarSettings, Chip, MediaInfo, ScreenStatus, SystemStats, applyFit, applySettings, renderMedia, renderMic, ObsStatus, renderObs, UpdateOffer, updateTooltip, renderOrca, renderScreen, renderSystem } from "./render";
 
 interface Snapshot {
@@ -11,6 +12,7 @@ interface Snapshot {
   settings: BarSettings;
   update: UpdateOffer | null;
   mic: boolean | null;
+  tray: number;
   obs: ObsStatus | null;
 }
 
@@ -19,6 +21,7 @@ const orcaEl = document.getElementById("orca")!;
 const screenEl = document.getElementById("screen")!;
 const mediaEl = document.getElementById("media")!;
 const micEl = document.getElementById("mic")!;
+const trayEl = document.getElementById("tray")!;
 const obsEl = document.getElementById("obs")!;
 
 function demoChips(): Chip[] {
@@ -45,7 +48,7 @@ let chips: Chip[] = [];
 let compact = false;
 let stats: SystemStats | null = null;
 
-function togglePanel(kind: "orca" | "system" | "media", anchor: HTMLElement) {
+function togglePanel(kind: "orca" | "system" | "media" | "tray", anchor: HTMLElement) {
   invoke("toggle_panel", { kind, anchorX: anchor.getBoundingClientRect().left });
 }
 
@@ -121,6 +124,16 @@ async function start() {
     else if (shown.kind !== "update") togglePanel("orca", orcaEl);
   });
   await listen<Island>("island", (e) => island.push(e.payload));
+  renderTrayCount(trayEl, snapshot.tray);
+  trayEl.addEventListener("click", () => togglePanel("tray", trayEl));
+  await listen<number>("tray", (e) => {
+    renderTrayCount(trayEl, e.payload);
+    fit();
+  });
+  await listen<boolean>("tray-drag", (e) => {
+    island.hold(e.payload ? { kind: "many", title: "Solte pra guardar", body: "" } : null);
+    document.body.classList.toggle("dropping", e.payload);
+  });
 
   await listen<SystemStats>("system", (e) => showStats(e.payload));
   await listen<ScreenStatus>("screen", (e) => {

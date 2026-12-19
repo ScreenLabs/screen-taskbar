@@ -2,9 +2,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { startDrag as startFileDrag } from "@crabnebula/tauri-plugin-drag";
+import { TrayItem, trayRow } from "./tray";
 import { Accent, AccentSetting, BarSettings, Chip, accentNames, accents, applyAccent, hexToHue, hueToHex, isCustomAccent, toggleSource, toggleWidget, widgetOn, MediaDetails, OVERDUE_MS, ProcRow, Show, TopProcesses, Widget, formatClock, formatMemory, moveItem, panelSections, rowTime, sourceNames, widgetLabels } from "./render";
 
-type PanelKind = "orca" | "system" | "media" | "settings";
+type PanelKind = "orca" | "system" | "media" | "settings" | "tray";
 
 interface Config {
   show: Show;
@@ -45,6 +47,8 @@ const orcaView = document.getElementById("orca-view")!;
 const systemView = document.getElementById("system-view")!;
 const mediaView = document.getElementById("media-view")!;
 const settingsView = document.getElementById("settings-view")!;
+const trayView = document.getElementById("tray-view")!;
+let trayDragging = false;
 let config: Config | null = null;
 let version = "";
 const art = document.getElementById("art") as HTMLImageElement;
@@ -305,6 +309,7 @@ const chipLabels: Record<Widget, string> = {
   media: "Música",
   mic: "Mic",
   obs: "OBS",
+  tray: "Bandeja",
 };
 
 const chipIcons: Record<Widget, string> = {
@@ -316,6 +321,7 @@ const chipIcons: Record<Widget, string> = {
   media: '<path d="M6 12V3.5l7-1.5v8.5"/><circle cx="4.5" cy="12" r="1.5"/><circle cx="11.5" cy="10.5" r="1.5"/>',
   mic: '<rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5V15"/>',
   obs: '<circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2"/>',
+  tray: '<path d="M1.5 9.5l2-6h9l2 6v3a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"/><path d="M1.5 9.5h4l1 1.5h3l1-1.5h4"/>',
 };
 
 const DRAG_THRESHOLD = 4;
@@ -655,14 +661,63 @@ function renderSettings() {
   reportHeight();
 }
 
+async function renderTray() {
+  const items = await invoke<TrayItem[]>("tray_list");
+  if (kind !== "tray") return;
+  const title = el("div", "set-title");
+  title.textContent = "Bandeja";
+  const list = el("div", "tray-list");
+  if (items.length === 0) {
+    const empty = el("div", "empty");
+    empty.textContent = "Arraste arquivos pra barra pra guardar aqui.";
+    list.append(empty);
+  }
+  for (const item of items) {
+    const row = trayRow(item);
+    row.querySelector(".tray-remove")!.addEventListener("click", () => invoke("tray_remove", { path: item.path }));
+    row.addEventListener("dblclick", () => invoke("tray_open", { path: item.path }));
+    row.addEventListener("pointerdown", (down) => {
+      if (down.button !== 0 || (down.target as Element).closest(".tray-remove")) return;
+      const move = (event: PointerEvent) => {
+        if (Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) < DRAG_THRESHOLD) return;
+        stop();
+        trayDragging = true;
+        invoke<string>("drag_icon")
+          .then((icon) => startFileDrag({ item: [item.path], icon, mode: "copy" }, () => (trayDragging = false)))
+          .catch(() => (trayDragging = false));
+      };
+      const stop = () => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", stop);
+      };
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", stop);
+    });
+    list.append(row);
+  }
+  const children: HTMLElement[] = [title, list];
+  if (items.length > 0) {
+    const footer = el("div", "set-footer");
+    const clear = el("button", "link-button");
+    clear.textContent = "Limpar";
+    clear.addEventListener("click", () => invoke("tray_clear"));
+    footer.append(clear);
+    children.push(footer);
+  }
+  trayView.replaceChildren(...children);
+  reportHeight();
+}
+
 function show(next: PanelKind) {
   kind = next;
   orcaView.hidden = kind !== "orca";
   systemView.hidden = kind !== "system";
   mediaView.hidden = kind !== "media";
   settingsView.hidden = kind !== "settings";
+  trayView.hidden = kind !== "tray";
   if (kind === "orca") renderOrca();
   else if (kind === "system") renderSystem(null);
+  else if (kind === "tray") renderTray();
   else if (kind === "settings") {
     renderSettings();
     invoke<Config>("get_settings").then((stored) => {
@@ -709,8 +764,11 @@ async function start() {
     chips = event.payload;
     if (kind === "orca") renderOrca();
   });
+  await listen<number>("tray", () => {
+    if (kind === "tray") renderTray();
+  });
   await getCurrentWindow().onFocusChanged(({ payload: focused }) => {
-    if (!focused) closePanel();
+    if (!focused && !trayDragging) closePanel();
   });
   document.addEventListener("contextmenu", (event) => event.preventDefault());
   window.addEventListener("keydown", (event) => {

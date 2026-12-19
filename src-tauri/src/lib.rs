@@ -776,7 +776,7 @@ fn create_bar(app: &AppHandle, label: &str, tray: isize) {
             return;
         };
         match drag {
-            tauri::DragDropEvent::Enter { .. } | tauri::DragDropEvent::Over { .. } => {
+            tauri::DragDropEvent::Enter { .. } => {
                 let _ = handle.emit_to(bar.as_str(), "tray-drag", true);
             }
             tauri::DragDropEvent::Leave => {
@@ -819,6 +819,15 @@ fn tray_remove(app: AppHandle, path: String) {
 #[tauri::command]
 fn tray_clear(app: AppHandle) {
     store_tray(&app, Vec::new());
+}
+
+#[tauri::command]
+fn drag_icon() -> String {
+    let path = std::env::temp_dir().join("taskbar-drag.png");
+    if !path.exists() {
+        let _ = std::fs::write(&path, include_bytes!("../icons/32x32.png"));
+    }
+    path.to_string_lossy().into_owned()
 }
 
 #[tauri::command]
@@ -908,6 +917,7 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_drag::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(State {
             settings: Mutex::new(config.clone()),
@@ -916,7 +926,7 @@ pub fn run() {
         })
         .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
         .manage(config.clone())
-        .invoke_handler(tauri::generate_handler![snapshot, open_chat, reply, toggle_panel, panel_height, hide_panel, media_control, show_menu, panel_kind, media_art, media_volume, get_settings, set_settings, install_update, check_update, toggle_mic, focus_obs, tray_list, tray_remove, tray_clear, tray_open])
+        .invoke_handler(tauri::generate_handler![snapshot, open_chat, reply, toggle_panel, panel_height, hide_panel, media_control, show_menu, panel_kind, media_art, media_volume, get_settings, set_settings, install_update, check_update, toggle_mic, focus_obs, tray_list, tray_remove, tray_clear, tray_open, drag_icon])
         .setup(move |app| {
             if !cfg!(debug_assertions) {
                 std::thread::spawn(legacy::remove_old_install);

@@ -438,3 +438,33 @@ body.island-open #widgets {
     transition: opacity 200ms ease;
   }
 }
+
+.tray-btn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--accent-bar);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tray-btn .num {
+  color: #e8ecf5;
+}
+
+.tray-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+body.dropping .island {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+body.dropping .island-dot {
+  background: var(--accent);
+}

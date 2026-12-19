@@ -87,7 +87,7 @@ describe("applyShow", () => {
     const root = {
       querySelector: (selector: string) => ({ toggleAttribute: (_: string, on: boolean) => off.set(selector, on) }),
     } as unknown as HTMLElement;
-    applyShow(root, { chats: true, orca: false, t3: false, screen: true, system: true, gpu: true, network: true, media: true, mic: true, obs: true, ...show });
+    applyShow(root, { chats: true, orca: false, t3: false, screen: true, system: true, gpu: true, network: true, media: true, mic: true, obs: true, tray: true, ...show });
     return off.get("#orca");
   }
 
