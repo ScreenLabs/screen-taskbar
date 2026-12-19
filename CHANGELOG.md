@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1
+
+- Dá pra deixar só o Orca ou só o T3 Code nos chats. Esconder os chats na barra e mostrar de novo mantém a tua escolha.
+- O app pesa menos no PC: o microfone e o OBS são checados de um jeito mais econômico.
+
 ## 0.5.0
 
 - O app agora se chama **Taskbar**. Ao atualizar, a instalação antiga "Screen Taskbar" é removida sozinha e as tuas configurações vêm junto.
