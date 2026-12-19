@@ -297,7 +297,8 @@ body {
   opacity: 0.7;
 }
 
-.mic-btn {
+.mic-btn,
+.vibrance-btn {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -311,8 +312,18 @@ body {
   cursor: pointer;
 }
 
-.mic-btn:hover {
+.mic-btn:hover,
+.vibrance-btn:hover {
   background: rgba(255, 255, 255, 0.12);
+}
+
+.vibrance-btn:not(.on) svg {
+  opacity: 0.45;
+}
+
+.vibrance-btn.playing {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent);
 }
 
 .mic-btn .mic-off,

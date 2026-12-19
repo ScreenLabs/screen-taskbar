@@ -34,6 +34,7 @@ describe("bar window", () => {
       update: { version: "0.6.0", notes: null },
       mic: true,
       obs: { connected: true, recording: false, recordMs: 0, streaming: false, streamMs: 0 },
+      vibrance: { on: true, playing: "jogo.exe", name: "Jogo", otherApp: false, refused: false },
     });
     await import("./main");
     await vi.waitFor(() => expect(tauri.handlers.has("media")).toBe(true));

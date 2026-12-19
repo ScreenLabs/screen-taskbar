@@ -154,7 +154,7 @@ describe("custom accent", () => {
 });
 
 describe("toggleWidget", () => {
-  const show = { chats: true, orca: true, t3: false, screen: true, system: true, gpu: true, network: true, media: true, mic: true, obs: true, tray: true };
+  const show = { chats: true, orca: true, t3: false, screen: true, system: true, gpu: true, network: true, media: true, mic: true, obs: true, tray: true, vibrance: true };
 
   it("flips one widget", () => {
     expect(toggleWidget(show, "gpu").gpu).toBe(false);
@@ -183,7 +183,7 @@ describe("toggleWidget", () => {
 });
 
 describe("toggleSource", () => {
-  const show = { chats: true, orca: true, t3: false, screen: true, system: true, gpu: true, network: true, media: true, mic: true, obs: true, tray: true };
+  const show = { chats: true, orca: true, t3: false, screen: true, system: true, gpu: true, network: true, media: true, mic: true, obs: true, tray: true, vibrance: true };
 
   it("flips one source alone", () => {
     const next = toggleSource(show, "t3");

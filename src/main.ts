@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ISLAND_HOLD_MS, Island, islandPlayer, islandSlot } from "./island";
 import { renderTrayCount } from "./tray";
+import { type VibranceStatus, renderVibrance } from "./vibrance";
 import { localize, setLang, texts } from "./i18n";
 import { BarSettings, Chip, MediaInfo, ScreenStatus, SystemStats, applyFit, applySpectrum, applySettings, renderMedia, renderMic, ObsStatus, renderObs, UpdateOffer, updateTooltip, renderOrca, renderScreen, renderSystem } from "./render";
 
@@ -16,6 +17,7 @@ interface Snapshot {
   mic: boolean | null;
   tray: number;
   obs: ObsStatus | null;
+  vibrance: VibranceStatus;
 }
 
 const root = document.getElementById("widgets")!;
@@ -25,6 +27,7 @@ const mediaEl = document.getElementById("media")!;
 const micEl = document.getElementById("mic")!;
 const trayEl = document.getElementById("tray")!;
 const obsEl = document.getElementById("obs")!;
+const vibranceEl = document.getElementById("vibrance")!;
 
 function demoChips(): Chip[] {
   const states: Chip["state"][] = ["waiting", "waiting", "waiting", "working", "working", "working", "working", "working", "done", "done"];
@@ -52,11 +55,12 @@ let stats: SystemStats | null = null;
 let mic: boolean | null = null;
 let trayCount = 0;
 let obs: ObsStatus | null = null;
+let vibrance: VibranceStatus = { on: false, playing: null, name: null, otherApp: false, refused: false };
 let screen: ScreenStatus | null = null;
 let offer: UpdateOffer | null = null;
 let installing: string | null = null;
 
-function togglePanel(kind: "orca" | "system" | "media" | "tray", anchor: HTMLElement) {
+function togglePanel(kind: "orca" | "system" | "media" | "tray" | "vibrance", anchor: HTMLElement) {
   invoke("toggle_panel", { kind, anchorX: anchor.getBoundingClientRect().left });
 }
 
@@ -113,6 +117,11 @@ function showObs(next: ObsStatus | null) {
   fit();
 }
 
+function showVibrance(next: VibranceStatus) {
+  vibrance = next;
+  renderVibrance(vibranceEl, vibrance);
+}
+
 function showScreen(next: ScreenStatus) {
   screen = next;
   renderScreen(screenEl, screen);
@@ -138,6 +147,7 @@ function showSettings(settings: BarSettings) {
   renderMic(micEl, mic);
   renderObs(obsEl, obs, parts);
   renderTrayCount(trayEl, trayCount);
+  renderVibrance(vibranceEl, vibrance);
   if (screen) renderScreen(screenEl, screen);
   if (stats) renderSystem(root, stats, parts);
   renderOrca(orcaEl, chips, Date.now(), parts);
@@ -184,6 +194,9 @@ async function start() {
     if (slot === "chats") island.push(e.payload);
     else flash(slot === "obs" ? obsEl : updateEl);
   });
+  showVibrance(snapshot.vibrance);
+  vibranceEl.addEventListener("click", () => togglePanel("vibrance", vibranceEl));
+  await listen<VibranceStatus>("vibrance", (e) => showVibrance(e.payload));
   trayCount = snapshot.tray;
   renderTrayCount(trayEl, trayCount);
   trayEl.addEventListener("click", () => togglePanel("tray", trayEl));

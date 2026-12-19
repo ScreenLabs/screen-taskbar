@@ -23,6 +23,7 @@ mod system;
 mod update;
 mod t3;
 mod tray;
+mod vibrance;
 
 use agents::{Agent, Chip, ChipState, Notice, ReplyError, Source};
 use config::{Config, Show, Widget};
@@ -52,6 +53,7 @@ struct Snapshot {
     mic: Option<bool>,
     obs: Option<obs::ObsStatus>,
     tray: usize,
+    vibrance: vibrance::Status,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -102,6 +104,7 @@ struct State {
     installing: std::sync::atomic::AtomicBool,
     mic_gate: mic::MicGate,
     bars_visible: std::sync::atomic::AtomicBool,
+    vibrance: vibrance::Control,
 }
 
 fn settings(app: &AppHandle) -> Config {
@@ -163,6 +166,9 @@ fn hide_panel_window(app: &AppHandle) {
     if closed == Some(PanelKind::Orca) {
         let config = app.state::<Config>().inner().clone();
         mark_done_seen(app, &config);
+    }
+    if closed == Some(PanelKind::Vibrance) {
+        vibrance::follow(app);
     }
 }
 
@@ -532,6 +538,9 @@ fn set_settings(app: AppHandle, config: Config) -> Config {
     let _ = config::save(&config::config_path(), &config);
     if previous.autostart != config.autostart {
         apply_autostart(&app, config.autostart);
+    }
+    if previous.show.vibrance != config.show.vibrance {
+        vibrance::follow(&app);
     }
     publish_settings(&app, &config);
     refresh_chips(&app, &config);
@@ -1060,7 +1069,7 @@ pub fn run() {
         })
         .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
         .manage(config.clone())
-        .invoke_handler(tauri::generate_handler![snapshot, open_chat, reply, toggle_panel, panel_height, hide_panel, media_control, show_menu, panel_kind, media_art, media_volume, get_settings, set_settings, install_update, check_update, toggle_mic, focus_obs, tray_list, tray_remove, tray_clear, tray_open, drag_icon])
+        .invoke_handler(tauri::generate_handler![snapshot, open_chat, reply, toggle_panel, panel_height, hide_panel, media_control, show_menu, panel_kind, media_art, media_volume, get_settings, set_settings, install_update, check_update, toggle_mic, focus_obs, tray_list, tray_remove, tray_clear, tray_open, drag_icon, vibrance::vibrance_view, vibrance::vibrance_change, vibrance::vibrance_preview, vibrance::vibrance_windows, vibrance::vibrance_pick, vibrance::vibrance_share, vibrance::vibrance_offer])
         .setup(move |app| {
             guard::not_quitting();
             if !cfg!(debug_assertions) {
@@ -1073,20 +1082,23 @@ pub fn run() {
             start_media(app.handle());
             start_visualizer(app.handle());
             start_obs(app.handle());
+            vibrance::start(app.handle());
             start_updater(app.handle());
             start_placement(app.handle());
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
-        .run(|_, event| {
-            if let tauri::RunEvent::ExitRequested { code, api, .. } = event {
+        .run(|app, event| match event {
+            tauri::RunEvent::ExitRequested { code, api, .. } => {
                 if keep_running(code) {
                     api.prevent_exit();
                 } else {
                     guard::record(&format!("exit requested code={code:?}"));
                 }
             }
+            tauri::RunEvent::Exit => vibrance::quit(app),
+            _ => {}
         });
 }
 

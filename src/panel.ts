@@ -4,11 +4,12 @@ import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { startDrag as startFileDrag } from "@crabnebula/tauri-plugin-drag";
 import { TrayItem, trayRow } from "./tray";
+import { VIBRANCE_ICON, VibrancePanel, type VibranceStatus } from "./vibrance";
 import { type PartSpec, type Parts, canToggle, itemParts, partOn, previewText, togglePart } from "./parts";
 import { Lang, LanguageSetting, languageOptions, localize, replyError, setLang, texts } from "./i18n";
 import { Accent, AccentSetting, BarSettings, ChatColors, DEFAULT_CHAT_COLORS, Chip, accents, applyAccent, chipTitle, hexToHue, hueToHex, isCustomAccent, toggleSource, toggleWidget, widgetOn, MediaDetails, OVERDUE_MS, ProcRow, Show, TopProcesses, Widget, formatClock, formatMemory, moveItem, panelSections, rowTime, sourceNames } from "./render";
 
-type PanelKind = "orca" | "system" | "media" | "settings" | "tray";
+type PanelKind = "orca" | "system" | "media" | "settings" | "tray" | "vibrance";
 
 interface Config {
   show: Show;
@@ -53,6 +54,8 @@ const systemView = document.getElementById("system-view")!;
 const mediaView = document.getElementById("media-view")!;
 const settingsView = document.getElementById("settings-view")!;
 const trayView = document.getElementById("tray-view")!;
+const vibranceView = document.getElementById("vibrance-view")!;
+const vibrance = new VibrancePanel(vibranceView, reportHeight);
 let trayDragging = false;
 let config: Config | null = null;
 let version = "";
@@ -315,6 +318,7 @@ const chipIcons: Record<Widget, string> = {
   mic: '<rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5V15"/>',
   obs: '<circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2"/>',
   tray: '<path d="M1.5 9.5l2-6h9l2 6v3a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"/><path d="M1.5 9.5h4l1 1.5h3l1-1.5h4"/>',
+  vibrance: VIBRANCE_ICON,
 };
 
 const DRAG_THRESHOLD = 4;
@@ -815,9 +819,11 @@ function show(next: PanelKind) {
   mediaView.hidden = kind !== "media";
   settingsView.hidden = kind !== "settings";
   trayView.hidden = kind !== "tray";
+  vibranceView.hidden = kind !== "vibrance";
   if (kind === "orca") renderOrca();
   else if (kind === "system") renderSystem(null);
   else if (kind === "tray") renderTray();
+  else if (kind === "vibrance") vibrance.open();
   else if (kind === "settings") {
     renderSettings();
     invoke<Config>("get_settings").then((stored) => {
@@ -838,6 +844,7 @@ function applyLanguage(lang: Lang) {
   for (const row of rows.values()) row.mode = null;
   if (kind === "orca") renderOrca();
   else if (kind === "settings") renderSettings();
+  else if (kind === "vibrance") vibrance.render();
 }
 
 async function start() {
@@ -879,8 +886,11 @@ async function start() {
   await listen<number>("tray", () => {
     if (kind === "tray") renderTray();
   });
+  await listen<VibranceStatus>("vibrance", (event) => {
+    if (kind === "vibrance") vibrance.update(event.payload);
+  });
   await getCurrentWindow().onFocusChanged(({ payload: focused }) => {
-    if (!focused && !trayDragging) closePanel();
+    if (!focused && !trayDragging && !vibrance.busy) closePanel();
   });
   document.addEventListener("contextmenu", (event) => event.preventDefault());
   window.addEventListener("keydown", (event) => {

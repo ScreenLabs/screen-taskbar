@@ -85,6 +85,7 @@ export const itemParts: Record<Widget, PartSpec[]> = {
   mic: [],
   obs: [spec("obs.label", "LIVE", { anchor: true }), spec("obs.time", "1:23", { anchor: true })],
   tray: [spec("tray.icon", "▭", { fixed: true, anchor: true }), spec("tray.count", "3")],
+  vibrance: [],
 };
 
 export function pieceLit(parts: Parts, piece: PartSpec): boolean {
