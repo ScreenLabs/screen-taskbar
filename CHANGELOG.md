@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+
+- Avisos viraram uma **ilha** na barra: ela cresce com animação quando um chat termina, quando a live ou a gravação começa e quando sai atualização.
+- Nova **Bandeja**: solte arquivos na barra pra guardar e depois arraste pra qualquer lugar (Discord, pasta, navegador).
+- Enquanto toca música, a notinha vira **barrinhas** que dançam no ritmo. Dá pra desligar em Configurações › Aparência.
+
 ## 0.5.1
 
 - Dá pra deixar só o Orca ou só o T3 Code nos chats. Esconder os chats na barra e mostrar de novo mantém a tua escolha.

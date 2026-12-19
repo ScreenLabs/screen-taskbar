@@ -3,13 +3,14 @@
 Widgets dentro da própria taskbar do Windows 11, no espaço vazio à esquerda:
 
 - **chats do Orca e threads do T3 Code**: "1 esperando você · 7 rodando · 2 terminaram". Fica vermelho quando alguém espera há 10 minutos ou mais. Clicando abre um painel com cada chat (repo, há quanto tempo, última mensagem), e dá pra responder quem está te esperando ali mesmo. Clicar numa thread do T3 abre ela no app;
-- **avisos do Windows** quando um chat fica te esperando, termina ou falha;
+- **ilha de avisos**: a barra cresce com animação quando um chat fica te esperando, termina ou falha, quando a live ou a gravação do OBS começa e quando sai atualização. Clicando abre o que avisou. Sem barra visível (jogo em tela cheia), vira aviso do Windows;
 - **quantos jogadores estão online na Screen**, com o ícone do servidor;
 - **CPU, RAM e GPU**. Clicando mostra os 5 programas que mais gastam;
 - **rede**: velocidade de download e upload, só das placas de verdade (WSL, Hyper-V e VPN não entram);
-- **música tocando** (Spotify, YouTube ou qualquer player que o Windows reconheça), com voltar, pausar e pular. Clicando no título abre capa, tempo e volume;
+- **música tocando** (Spotify, YouTube ou qualquer player que o Windows reconheça), com voltar, pausar e pular. Barrinhas dançam no ritmo do som. Clicando no título abre capa, tempo e volume;
 - **microfone**: clique muta ou desmuta todos os mics do Windows (vermelho e riscado quando mutado);
-- **OBS**, só quando ele está aberto: **● REC** e **LIVE** com o tempo. Clicando traz o OBS pra frente. Para ver REC e LIVE, ligue o servidor WebSocket no OBS (Ferramentas › Configurações do WebSocket); a senha é lida sozinha do OBS.
+- **OBS**, só quando ele está aberto: **● REC** e **LIVE** com o tempo. Clicando traz o OBS pra frente. Para ver REC e LIVE, ligue o servidor WebSocket no OBS (Ferramentas › Configurações do WebSocket); a senha é lida sozinha do OBS;
+- **bandeja**: solte arquivos ou pastas em cima da barra pra guardar (só o atalho, o arquivo fica onde está). Clicando na caixinha abre a lista: arraste de lá pra qualquer lugar, dois cliques abre, o X tira.
 
 Aparece na taskbar de **todos os monitores**.
 
@@ -19,6 +20,7 @@ Botão direito na barra › **Configurações…** abre o painel com:
 - Orca e T3 Code separados;
 - todos os monitores ou só o principal;
 - modo compacto (só ícones e números; passando o mouse mostra o texto completo);
+- barrinhas no ritmo da música;
 - cor de destaque (Padrão, 8 prontas ou qualquer cor);
 - avisos de "precisa de você" e de "terminou", com ou sem som;
 - iniciar com o Windows.
@@ -74,7 +76,8 @@ autostart = true
 compact = false
 monitors = "all"
 accent = "padrao"
-order = ["orca", "screen", "system", "gpu", "network", "media", "mic", "obs"]
+visualizer = true
+order = ["orca", "screen", "system", "gpu", "network", "media", "mic", "obs", "tray"]
 
 [show]
 orca = true
@@ -86,6 +89,7 @@ network = true
 media = true
 mic = true
 obs = true
+tray = true
 ```
 
 `monitors` aceita `"all"` ou `"primary"`. `accent` aceita `padrao` (o visual original), `azul`, `verde`, `roxo`, `rosa`, `laranja`, `vermelho`, `ciano`, `amarelo` ou uma cor `"#rrggbb"`. Em `order`, nomes desconhecidos são ignorados e os que faltam entram no fim.
