@@ -49,7 +49,7 @@ are what the item is.
 | Screen | `screen.icon`, number (fixed), `screen.word` |
 | CPU e RAM | `cpu`, `cpu.word`, `cpu.icon` (off), `ram`, `ram.word`, `ram.icon` (off); numbers fixed |
 | GPU | `gpu.word`, `gpu.icon` (off); number fixed |
-| Rede | `net.arrows`, `net.down`, `net.up` |
+| Rede | `net.arrows`, `net.down`, `net.up`, `net.unit` ("KB/s", "MB/s"; off shows the MB number alone, as compact does today) |
 | Música | `media.note` (note or dancing bars), `media.title`, `media.buttons` |
 | OBS | `obs.label` ("LIVE"/"REC"), `obs.time` |
 | Bandeja | icon (fixed), `tray.count` |
@@ -72,7 +72,7 @@ are what the item is.
   default from the table above.
 - `compact` is retired. On load, `compact = true` with no `[parts]` table becomes the
   equivalent parts: every `.word` off, `cpu.icon`, `ram.icon`, `gpu.icon` on, `media.title` off,
-  net arrows kept. The file is rewritten without `compact` on the next save.
+  `net.unit` off, net arrows kept. The file is rewritten without `compact` on the next save.
 - The bar receives the merged parts map in `BarSettings` (replacing `compact`).
 
 ## Settings screen
