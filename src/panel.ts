@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Chip, MediaDetails, OVERDUE_MS, ProcRow, Show, TopProcesses, Widget, formatClock, formatMemory, moveItem, panelSections, rowTime, sourceNames, widgetLabels } from "./render";
+import { Accent, Chip, MediaDetails, OVERDUE_MS, ProcRow, Show, TopProcesses, Widget, formatClock, formatMemory, moveItem, panelSections, rowTime, sourceNames, widgetLabels } from "./render";
 
 type PanelKind = "orca" | "system" | "media" | "settings";
 
@@ -15,6 +15,7 @@ interface Config {
   notify_done: boolean;
   notify_sound: boolean;
   autostart: boolean;
+  accent: Accent;
   [key: string]: unknown;
 }
 type ReplyMode = "reply" | "hint" | "none";

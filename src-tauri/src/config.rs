@@ -22,6 +22,27 @@ pub struct Config {
     #[serde(deserialize_with = "lenient_order")]
     pub order: Vec<Widget>,
     pub show: Show,
+    #[serde(deserialize_with = "lenient_accent")]
+    pub accent: Accent,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Accent {
+    #[default]
+    Azul,
+    Verde,
+    Roxo,
+    Rosa,
+    Laranja,
+    Vermelho,
+    Ciano,
+    Amarelo,
+}
+
+fn lenient_accent<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Accent, D::Error> {
+    let name = String::deserialize(deserializer)?;
+    Ok(Accent::deserialize(serde::de::value::StrDeserializer::<serde::de::value::Error>::new(&name)).unwrap_or_default())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,10 +54,12 @@ pub enum Widget {
     Gpu,
     Network,
     Media,
+    Mic,
+    Obs,
 }
 
 impl Widget {
-    pub const ALL: [Widget; 6] = [Widget::Orca, Widget::Screen, Widget::System, Widget::Gpu, Widget::Network, Widget::Media];
+    pub const ALL: [Widget; 8] = [Widget::Orca, Widget::Screen, Widget::System, Widget::Gpu, Widget::Network, Widget::Media, Widget::Mic, Widget::Obs];
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -81,11 +104,13 @@ pub struct Show {
     pub gpu: bool,
     pub network: bool,
     pub media: bool,
+    pub mic: bool,
+    pub obs: bool,
 }
 
 impl Default for Show {
     fn default() -> Self {
-        Self { orca: true, t3: true, screen: true, system: true, gpu: true, network: true, media: true }
+        Self { orca: true, t3: true, screen: true, system: true, gpu: true, network: true, media: true, mic: true, obs: true }
     }
 }
 
@@ -108,6 +133,7 @@ impl Default for Config {
             monitors: Monitors::All,
             order: Widget::ALL.to_vec(),
             show: Show::default(),
+            accent: Accent::Azul,
         }
     }
 }
@@ -188,7 +214,7 @@ mod tests {
     #[test]
     fn defaults_show_everything() {
         let config = Config::default();
-        assert_eq!(config.show, Show { orca: true, t3: true, screen: true, system: true, gpu: true, network: true, media: true });
+        assert_eq!(config.show, Show { orca: true, t3: true, screen: true, system: true, gpu: true, network: true, media: true, mic: true, obs: true });
         assert!(config.notify_waiting);
         assert!(config.autostart);
     }
@@ -198,7 +224,7 @@ mod tests {
         let path = temp_file("config.toml");
         fs::write(&path, "[show]\nmedia = false\n").unwrap();
         let config = load(&path);
-        assert_eq!(config.show, Show { orca: true, t3: true, screen: true, system: true, gpu: true, network: true, media: false });
+        assert_eq!(config.show, Show { orca: true, t3: true, screen: true, system: true, gpu: true, network: true, media: false, mic: true, obs: true });
         assert!(config.notify_waiting);
     }
 
@@ -235,7 +261,7 @@ mod tests {
         let path = temp_file("config.toml");
         fs::write(&path, "order = [\"media\", \"bogus\", \"media\", \"orca\"]\n").unwrap();
         let config = load(&path);
-        assert_eq!(config.order, vec![Widget::Media, Widget::Orca, Widget::Screen, Widget::System, Widget::Gpu, Widget::Network]);
+        assert_eq!(config.order, vec![Widget::Media, Widget::Orca, Widget::Screen, Widget::System, Widget::Gpu, Widget::Network, Widget::Mic, Widget::Obs]);
     }
 
     #[test]
@@ -244,8 +270,43 @@ mod tests {
         let mut config = Config::default();
         config.monitors = Monitors::Primary;
         config.compact = true;
-        config.order = vec![Widget::Network, Widget::Orca, Widget::Screen, Widget::System, Widget::Gpu, Widget::Media];
+        config.order = vec![Widget::Network, Widget::Orca, Widget::Screen, Widget::System, Widget::Gpu, Widget::Media, Widget::Obs, Widget::Mic];
         save(&path, &config).unwrap();
         assert_eq!(load(&path), config);
+    }
+
+    #[test]
+    fn defaults_v4() {
+        let config = Config::default();
+        assert!(config.show.mic && config.show.obs);
+        assert_eq!(config.accent, Accent::Azul);
+        assert_eq!(config.order[config.order.len() - 2..], [Widget::Mic, Widget::Obs]);
+    }
+
+    #[test]
+    fn old_order_gets_new_widgets() {
+        let path = temp_file("config.toml");
+        fs::write(&path, "order = [\"media\", \"orca\"]\n").unwrap();
+        let config = load(&path);
+        assert_eq!(config.order[config.order.len() - 2..], [Widget::Mic, Widget::Obs]);
+        assert!(config.show.mic && config.show.obs);
+    }
+
+    #[test]
+    fn unknown_accent_falls_back() {
+        let path = temp_file("config.toml");
+        fs::write(&path, "accent = \"chartreuse\"\ncompact = true\n").unwrap();
+        let config = load(&path);
+        assert_eq!(config.accent, Accent::Azul);
+        assert!(config.compact);
+    }
+
+    #[test]
+    fn accent_round_trips() {
+        let path = temp_file("config.toml");
+        let mut config = Config::default();
+        config.accent = Accent::Roxo;
+        save(&path, &config).unwrap();
+        assert_eq!(load(&path).accent, Accent::Roxo);
     }
 }

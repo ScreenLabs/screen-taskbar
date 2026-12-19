@@ -202,7 +202,9 @@ function shown(el: Element): boolean {
   return !(el as HTMLElement).hidden && !el.hasAttribute("data-dropped") && !el.hasAttribute("data-off");
 }
 
-export type Widget = "orca" | "screen" | "system" | "gpu" | "network" | "media";
+export type Widget = "orca" | "screen" | "system" | "gpu" | "network" | "media" | "mic" | "obs";
+
+export type Accent = "azul" | "verde" | "roxo" | "rosa" | "laranja" | "vermelho" | "ciano" | "amarelo";
 
 export interface Show {
   orca: boolean;
@@ -212,6 +214,8 @@ export interface Show {
   gpu: boolean;
   network: boolean;
   media: boolean;
+  mic: boolean;
+  obs: boolean;
 }
 
 export const widgetLabels: Record<Widget, string> = {
@@ -221,6 +225,8 @@ export const widgetLabels: Record<Widget, string> = {
   gpu: "GPU",
   network: "Rede",
   media: "Música",
+  mic: "Microfone",
+  obs: "OBS",
 };
 
 export function moveItem<T>(list: T[], from: number, to: number): T[] {
@@ -243,6 +249,8 @@ const widgetElements: Record<Widget, string[]> = {
   gpu: ["gpu-meter"],
   network: ["net"],
   media: ["media"],
+  mic: ["mic"],
+  obs: ["obs"],
 };
 
 const showGroups: [(keyof Show)[], string[]][] = (Object.keys(widgetElements) as Widget[]).map((widget) => [
