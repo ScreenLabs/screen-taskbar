@@ -261,3 +261,7 @@ The owner wanted updates without having to reopen the app ("aparecer pra att"). 
 - Settings › Sistema: next to "Versão X", a "Procurar atualização" button. It checks right away: "Procurando…", then "Você está na versão mais nova", or "Atualizando pra versão X…" and installs, or the error "Não consegui procurar atualização".
 - Installs on 0.3.0 still pick up 0.3.1 the old way (start or within 6 hours); the prompt applies from 0.3.1 on.
 
+## v3.2 — music panel volume is the Windows volume (owner, 2026-12-18)
+
+The owner expected the music panel slider to match the Windows volume flyout, not Spotify's per-app mixer level. The slider now reads and sets the master volume of the default output device (the same number as the taskbar sound icon), labelled "Volume do Windows". Spotify's own in-app volume stays separate (it can only be set through the Spotify Web API with Premium; not picked).
+

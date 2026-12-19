@@ -327,7 +327,7 @@ fn set_settings(app: AppHandle, config: Config) -> Config {
 
 #[tauri::command]
 async fn media_volume(level: f32) -> bool {
-    tauri::async_runtime::spawn_blocking(move || media::set_current_volume(level)).await.unwrap_or(false)
+    tauri::async_runtime::spawn_blocking(move || media::set_master_volume(level)).await.unwrap_or(false)
 }
 
 #[tauri::command]

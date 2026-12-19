@@ -5,11 +5,11 @@ use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSessionMediaProperties, GlobalSystemMediaTransportControlsSessionPlaybackStatus,
 };
 use windows::Storage::Streams::DataReader;
+use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::{
-    IAudioSessionControl2, IAudioSessionManager2, IMMDeviceEnumerator, ISimpleAudioVolume, MMDeviceEnumerator, eMultimedia, eRender,
+    IMMDeviceEnumerator, MMDeviceEnumerator, eConsole, eRender,
 };
 use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
-use windows::core::Interface;
 
 const TICKS_PER_MS: i64 = 10_000;
 const UNIX_EPOCH_TICKS: i64 = 116_444_736_000_000_000;
@@ -48,62 +48,21 @@ pub fn progress_ms(position_ms: u64, end_ms: u64, updated_ms: i64, now_ms: i64, 
     if end_ms > 0 { position.min(end_ms) } else { position }
 }
 
-pub fn matches_app(process_path: &str, app: &str) -> bool {
-    let file = process_path.rsplit(['\\', '/']).next().unwrap_or_default().to_lowercase();
-    !app.is_empty() && file.strip_suffix(".exe").unwrap_or(&file) == app.to_lowercase()
-}
-
-fn app_sessions(app: &str) -> Vec<ISimpleAudioVolume> {
-    let mut found = Vec::new();
+fn endpoint() -> Option<IAudioEndpointVolume> {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-        let Ok(enumerator) = CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL) else {
-            return found;
-        };
-        let Ok(device) = enumerator.GetDefaultAudioEndpoint(eRender, eMultimedia) else {
-            return found;
-        };
-        let Ok(manager) = device.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) else {
-            return found;
-        };
-        let Ok(sessions) = manager.GetSessionEnumerator() else {
-            return found;
-        };
-        for index in 0..sessions.GetCount().unwrap_or(0) {
-            let Ok(control) = sessions.GetSession(index) else {
-                continue;
-            };
-            let Some(pid) = control.cast::<IAudioSessionControl2>().ok().and_then(|c| c.GetProcessId().ok()) else {
-                continue;
-            };
-            let matched = pid != 0 && crate::focus::process_path(pid).is_some_and(|path| matches_app(&path, app));
-            if let (true, Ok(volume)) = (matched, control.cast::<ISimpleAudioVolume>()) {
-                found.push(volume);
-            }
-        }
+        let enumerator = CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
+        let device = enumerator.GetDefaultAudioEndpoint(eRender, eConsole).ok()?;
+        device.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None).ok()
     }
-    found
 }
 
-pub fn set_current_volume(level: f32) -> bool {
-    session()
-        .and_then(|s| s.SourceAppUserModelId().ok())
-        .is_some_and(|aumid| set_app_volume(&app_name(&String::from_utf16_lossy(&aumid)), level))
+pub fn master_volume() -> Option<f32> {
+    unsafe { endpoint()?.GetMasterVolumeLevelScalar().ok() }
 }
 
-pub fn app_volume(app: &str) -> Option<f32> {
-    app_sessions(app).first().and_then(|volume| unsafe { volume.GetMasterVolume().ok() })
-}
-
-pub fn set_app_volume(app: &str, level: f32) -> bool {
-    let level = level.clamp(0.0, 1.0);
-    let sessions = app_sessions(app);
-    for volume in &sessions {
-        unsafe {
-            let _ = volume.SetMasterVolume(level, std::ptr::null());
-        }
-    }
-    !sessions.is_empty()
+pub fn set_master_volume(level: f32) -> bool {
+    endpoint().is_some_and(|volume| unsafe { volume.SetMasterVolumeLevelScalar(level.clamp(0.0, 1.0), std::ptr::null()).is_ok() })
 }
 
 fn hstring(value: windows::core::Result<windows::core::HSTRING>) -> String {
@@ -172,7 +131,7 @@ pub fn details(cache: &mut ArtCache) -> Option<MediaDetails> {
         duration_ms,
         art,
         art_key: key_for_art,
-        volume: app_volume(&app),
+        volume: master_volume(),
     })
 }
 
@@ -253,19 +212,11 @@ mod tests {
     }
 
     #[test]
-    fn audio_process_matches_media_app() {
-        assert!(matches_app("C:\\Users\\x\\AppData\\Roaming\\Spotify\\Spotify.exe", "Spotify"));
-        assert!(matches_app("C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "Chrome"));
-        assert!(!matches_app("C:\\x\\SpotifyWebHelper.exe", "Spotify"));
-        assert!(!matches_app("C:\\x\\chrome.exe", ""));
-    }
-
-    #[test]
     #[ignore]
-    fn live_volume() {
-        let level = app_volume("Spotify").unwrap();
-        assert!(set_current_volume(level));
-        assert_eq!(app_volume("Spotify"), Some(level));
+    fn live_master_volume() {
+        let level = master_volume().unwrap();
+        assert!(set_master_volume(level));
+        assert!((master_volume().unwrap() - level).abs() < 0.01);
     }
 
     #[test]
