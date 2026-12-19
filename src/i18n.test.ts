@@ -89,6 +89,18 @@ describe("tables", () => {
     expect(shape(tables.en)).toEqual(shape(tables.pt));
   });
 
+  function marks(html: string): string[] {
+    return Array.from(new Set(Array.from(html.matchAll(/data-i18n(?:-title|-label)?="([^"]+)"/g), (match) => match[1]))).sort();
+  }
+
+  it("the bar page marks its static texts", () => {
+    expect(marks(indexHtml)).toEqual(["next", "playPause", "previous"]);
+  });
+
+  it("the panel page marks its static texts", () => {
+    expect(marks(panelHtml)).toEqual(["next", "nothingPlaying", "playPause", "previous", "windowsVolume", "windowsVolumeHint"]);
+  });
+
   it("every key used in the HTML files is a string in both tables", () => {
     const keys = new Set<string>();
     for (const html of [indexHtml, panelHtml]) {
