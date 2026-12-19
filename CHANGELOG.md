@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0
+
+- Novo item **Vibrance** na barra: cada jogo com a sua vibração de cor, brilho, contraste e gama. Entra quando o jogo está na tela, e as cores de antes voltam quando ele sai.
+- O Vibrance vem **desligado**: clique no ícone, ligue e adicione o jogo. Quem já usa o app Vibrance recebe os jogos prontos, e os códigos de compartilhar funcionam nos dois.
+- Com o app Vibrance aberto, o Taskbar não mexe nas cores. Pra usar por aqui, feche o app.
+- O Taskbar não abre mais o processo de outros programas, jogos inclusive, pra mostrar CPU e RAM ou pra levar você até um chat ou o OBS.
+
 ## 0.8.2
 
 - Dá pra mostrar a **RAM em porcentagem** (42%) em vez de GB: Configurações › CPU e RAM › RAM em porcentagem.
