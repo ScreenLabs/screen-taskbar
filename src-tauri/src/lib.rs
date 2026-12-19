@@ -17,6 +17,7 @@ mod orca;
 mod parts;
 mod panel;
 mod placement;
+mod processes;
 mod spectrum;
 mod system;
 mod update;

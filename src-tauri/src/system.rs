@@ -1,4 +1,8 @@
+use std::time::Instant;
+
 use serde::Serialize;
+
+use crate::processes::{self, CpuMeter, IDLE_PROCESS};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -34,7 +38,6 @@ fn ram_percent(used: u64, total: u64) -> u8 {
     }
     ((used as f64 / total as f64) * 100.0).round().clamp(0.0, 100.0) as u8
 }
-const IDLE_PROCESS: &str = "System Idle Process";
 
 fn display_name(key: &str) -> String {
     let base = key.strip_suffix(".exe").unwrap_or(key);
@@ -75,27 +78,20 @@ pub fn cpu_to_percent(usage: f32) -> u8 {
 
 pub struct SystemSampler {
     system: sysinfo::System,
+    cpu: CpuMeter,
 }
 
 impl SystemSampler {
     pub fn new() -> anyhow::Result<Self> {
         let mut system = sysinfo::System::new().map_err(|e| anyhow::anyhow!("{e:?}"))?;
         system.refresh_cpu_usage();
-        Ok(Self { system })
+        Ok(Self { system, cpu: CpuMeter::default() })
     }
 
     pub fn processes(&mut self) -> Vec<(String, f32, u64)> {
-        self.system.refresh_processes_specifics(
-            sysinfo::ProcessesToUpdate::All,
-            true,
-            sysinfo::ProcessRefreshKind::nothing().with_memory().with_cpu(),
-        );
-        let cores = self.system.cpus().len().max(1) as f32;
-        self.system
-            .processes()
-            .values()
-            .map(|p| (p.name().to_string_lossy().into_owned(), p.cpu_usage() / cores, p.memory()))
-            .collect()
+        let found = processes::list();
+        let usage = self.cpu.usage(&found, Instant::now(), self.system.cpus().len());
+        found.into_iter().zip(usage).map(|(process, cpu)| (process.name, cpu, process.memory)).collect()
     }
 
     pub fn sample(&mut self) -> SystemStats {
