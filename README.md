@@ -1,4 +1,4 @@
-# Screen Taskbar
+# Taskbar
 
 Widgets dentro da própria taskbar do Windows 11, no espaço vazio à esquerda:
 
@@ -29,7 +29,7 @@ Dica: desligue o botão **Widgets** (clima) em Configurações › Personalizaç
 
 ## Instalar
 
-Baixe o `Screen Taskbar_<versão>_x64-setup.exe` da última versão em [Releases](https://github.com/ScreenLabs/screen-taskbar/releases) e rode. O Windows pode avisar que o app não é reconhecido (ele não é assinado); clique em "Mais informações" › "Executar assim mesmo".
+Baixe o `Taskbar_<versão>_x64-setup.exe` da última versão em [Releases](https://github.com/ScreenLabs/taskbar/releases) e rode. O Windows pode avisar que o app não é reconhecido (ele não é assinado); clique em "Mais informações" › "Executar assim mesmo".
 
 A partir da 0.3.1 ele procura versão nova ao ligar e a cada 30 minutos. Quando acha, aparece o botão **↑ Atualizar** na barra: clicou, ele instala e volta sozinho. Se ninguém clicar em 1 hora, atualiza sozinho (menos com jogo em tela cheia aberto). Em Configurações › Sistema tem o botão **Procurar atualização**. Quem tem a 0.1.0 precisa instalar uma vez na mão.
 
@@ -58,7 +58,7 @@ A assinatura usa a chave privada nos secrets `TAURI_SIGNING_PRIVATE_KEY` e `TAUR
 
 ## Configuração
 
-`%APPDATA%\screen-taskbar\config.toml`, criado na primeira execução. O painel de Configurações grava tudo aqui na hora.
+`%APPDATA%\taskbar\config.toml`, criado na primeira execução. O painel de Configurações grava tudo aqui na hora.
 
 ```toml
 screen_host = "redescreen.com"
@@ -92,7 +92,7 @@ obs = true
 
 `orca_cli = "C:/caminho/orca.exe"` força o executável do Orca; sem ele, usa `ORCA_CLI_COMMAND` ou `orca` do PATH.
 
-O T3 Code é achado sozinho em `%USERPROFILE%\.t3` (ou em `T3CODE_HOME`). O app só lê o banco local do T3 e responde pelo comando `t3`. Esse banco é interno do T3: se uma atualização mudar o formato, as threads do T3 somem da barra até o Screen Taskbar ser atualizado. Pedidos de permissão e perguntas múltiplas são respondidos no próprio T3, e threads de outras máquinas não aparecem.
+O T3 Code é achado sozinho em `%USERPROFILE%\.t3` (ou em `T3CODE_HOME`). O app só lê o banco local do T3 e responde pelo comando `t3`. Esse banco é interno do T3: se uma atualização mudar o formato, as threads do T3 somem da barra até o Taskbar ser atualizado. Pedidos de permissão e perguntas múltiplas são respondidos no próprio T3, e threads de outras máquinas não aparecem.
 
 ## Licença
 

@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Screen Taskbar",
-  "version": "0.4.2",
+  "productName": "Taskbar",
+  "version": "0.5.0",
   "identifier": "com.redescreen.taskbar",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -15,7 +15,7 @@
       {
         "label": "bar",
         "create": false,
-        "title": "Screen Taskbar",
+        "title": "Taskbar",
         "width": 800,
         "height": 28,
         "decorations": false,
@@ -30,7 +30,7 @@
       },
       {
         "label": "panel",
-        "title": "Screen Taskbar",
+        "title": "Taskbar",
         "url": "panel.html",
         "width": 380,
         "height": 400,
@@ -68,7 +68,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDc1QkY2OTg2NTFGQThBMEQKUldRTml2cFJobW0vZGZmNnhNQit3U0VBMDdMelVSdm9lektwM0NpOTF0enVqQ2ZtcC85cG00NDcK",
       "endpoints": [
-        "https://github.com/ScreenLabs/screen-taskbar/releases/latest/download/latest.json"
+        "https://github.com/ScreenLabs/taskbar/releases/latest/download/latest.json"
       ],
       "windows": {
         "installMode": "passive"

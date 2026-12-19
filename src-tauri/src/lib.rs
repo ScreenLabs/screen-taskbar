@@ -2,6 +2,7 @@ mod agents;
 mod config;
 mod focus;
 mod gpu;
+mod legacy;
 mod mcping;
 mod mic;
 mod network;
@@ -814,6 +815,7 @@ fn start_placement(app: &AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    config::adopt_old_config(&config::old_config_path(), &config::config_path());
     let config = config::load(&config::config_path());
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
@@ -829,6 +831,9 @@ pub fn run() {
         .manage(config.clone())
         .invoke_handler(tauri::generate_handler![snapshot, open_chat, reply, toggle_panel, panel_height, hide_panel, media_control, show_menu, panel_kind, media_art, media_volume, get_settings, set_settings, install_update, check_update, toggle_mic, focus_obs])
         .setup(move |app| {
+            if !cfg!(debug_assertions) {
+                std::thread::spawn(legacy::remove_old_install);
+            }
             apply_autostart(app.handle(), config.autostart);
             start_pollers(app.handle(), config.clone());
             start_t3_poller(app.handle(), config.clone());

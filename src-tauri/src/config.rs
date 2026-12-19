@@ -141,9 +141,26 @@ impl Default for Config {
     }
 }
 
+fn app_data() -> PathBuf {
+    std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir)
+}
+
 pub fn config_path() -> PathBuf {
-    let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    base.join("screen-taskbar").join("config.toml")
+    app_data().join("taskbar").join("config.toml")
+}
+
+pub fn old_config_path() -> PathBuf {
+    app_data().join("screen-taskbar").join("config.toml")
+}
+
+pub fn adopt_old_config(old: &Path, new: &Path) {
+    if new.exists() || !old.exists() {
+        return;
+    }
+    if let Some(parent) = new.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::copy(old, new);
 }
 
 pub fn load(path: &Path) -> Config {
@@ -335,5 +352,33 @@ mod tests {
         let config = load(&path);
         assert_eq!(config.accent, "padrao");
         assert!(config.compact);
+    }
+
+    #[test]
+    fn old_config_moves_to_the_new_folder() {
+        let old = temp_file("screen-taskbar/config.toml");
+        let new = temp_file("taskbar/config.toml");
+        fs::create_dir_all(old.parent().unwrap()).unwrap();
+        fs::write(&old, "accent = \"laranja\"\n").unwrap();
+        adopt_old_config(&old, &new);
+        assert_eq!(load(&new).accent, "laranja");
+    }
+
+    #[test]
+    fn existing_new_config_is_kept() {
+        let old = temp_file("old/config.toml");
+        let new = temp_file("new/config.toml");
+        fs::create_dir_all(old.parent().unwrap()).unwrap();
+        fs::create_dir_all(new.parent().unwrap()).unwrap();
+        fs::write(&old, "accent = \"laranja\"\n").unwrap();
+        fs::write(&new, "accent = \"verde\"\n").unwrap();
+        adopt_old_config(&old, &new);
+        assert_eq!(load(&new).accent, "verde");
+    }
+
+    #[test]
+    fn config_lives_in_taskbar_folder() {
+        assert!(config_path().ends_with("taskbar/config.toml"));
+        assert!(!config_path().to_string_lossy().contains("screen"));
     }
 }

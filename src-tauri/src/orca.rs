@@ -52,7 +52,7 @@ static CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0
 
 pub fn temp_path(tag: &str) -> std::path::PathBuf {
     let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    std::env::temp_dir().join(format!("screen-taskbar-{tag}-{}-{call}.json", std::process::id()))
+    std::env::temp_dir().join(format!("taskbar-{tag}-{}-{call}.json", std::process::id()))
 }
 
 async fn run_cli(cli: &str, args: &[String], tag: &str) -> anyhow::Result<(std::process::ExitStatus, String)> {
