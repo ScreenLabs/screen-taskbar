@@ -7,6 +7,10 @@
 - Dá pra escolher a **cor** do "esperando você", do "rodando" e do "terminou": clique em Chats nas Configurações. O padrão continua igual.
 - O modo compacto saiu. Quem usava continua com a barra igual.
 
+## 0.7.3
+
+- O app não deixa mais o PC pesado quando fica **horas aberto com música tocando**. Antes o uso de processador ia subindo com o tempo, no Taskbar, no Spotify e no Windows.
+
 ## 0.7.2
 
 - Se a barra fechar sozinha por algum motivo, ela **reabre em poucos segundos**. Sair pelo menu continua fechando de vez.
