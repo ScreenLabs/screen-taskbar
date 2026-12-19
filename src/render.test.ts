@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Chip, ChipState, OVERDUE_MS, ago, applyOrder, formatClock, formatMemory, formatRate, indicator, orcaTexts, panelSections, rowTime, truncate } from "./render";
+import { Chip, ChipState, OVERDUE_MS, ago, applyOrder, formatClock, moveItem, formatMemory, formatRate, indicator, orcaTexts, panelSections, rowTime, truncate } from "./render";
 
 function chip(state: ChipState, updatedAtMs: number, id = `${state}-${updatedAtMs}`): Chip {
   return {
@@ -116,5 +116,15 @@ describe("applyOrder", () => {
     applyOrder(root, ["media", "system", "orca", "screen", "gpu", "network"]);
     const ids = Array.from(root.children).map((el) => el.id || "|");
     expect(ids).toEqual(["media", "|", "cpu-meter", "ram-meter", "|", "orca", "|", "screen", "|", "gpu-meter", "|", "net"]);
+  });
+});
+
+describe("moveItem", () => {
+  it("moves down and up without mutating", () => {
+    const list = ["a", "b", "c", "d"];
+    expect(moveItem(list, 0, 2)).toEqual(["b", "c", "a", "d"]);
+    expect(moveItem(list, 3, 0)).toEqual(["d", "a", "b", "c"]);
+    expect(moveItem(list, 1, 1)).toEqual(list);
+    expect(list).toEqual(["a", "b", "c", "d"]);
   });
 });

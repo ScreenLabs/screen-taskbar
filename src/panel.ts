@@ -1,9 +1,22 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Chip, MediaDetails, OVERDUE_MS, ProcRow, TopProcesses, formatClock, formatMemory, panelSections, rowTime } from "./render";
+import { Chip, MediaDetails, OVERDUE_MS, ProcRow, Show, TopProcesses, Widget, formatClock, formatMemory, moveItem, panelSections, rowTime, widgetLabels } from "./render";
 
-type PanelKind = "orca" | "system" | "media";
+type PanelKind = "orca" | "system" | "media" | "settings";
+
+interface Config {
+  show: Show;
+  order: Widget[];
+  monitors: "all" | "primary";
+  compact: boolean;
+  notify_waiting: boolean;
+  notify_done: boolean;
+  notify_sound: boolean;
+  autostart: boolean;
+  [key: string]: unknown;
+}
 type ReplyMode = "reply" | "hint" | "none";
 
 interface Row {
@@ -27,6 +40,9 @@ const card = document.getElementById("card")!;
 const orcaView = document.getElementById("orca-view")!;
 const systemView = document.getElementById("system-view")!;
 const mediaView = document.getElementById("media-view")!;
+const settingsView = document.getElementById("settings-view")!;
+let config: Config | null = null;
+let version = "";
 const art = document.getElementById("art") as HTMLImageElement;
 let artKey = "";
 const volumeRow = mediaView.querySelector<HTMLElement>(".media-volume")!;
@@ -271,13 +287,157 @@ function renderMedia(details: MediaDetails | null) {
   }
 }
 
+function heading(text: string): HTMLElement {
+  const node = el("h4");
+  node.textContent = text;
+  return node;
+}
+
+function switchButton(on: boolean, disabled: boolean, change: (next: boolean) => void): HTMLButtonElement {
+  const button = el("button", "switch");
+  button.setAttribute("role", "switch");
+  button.setAttribute("aria-checked", String(on));
+  button.disabled = disabled;
+  button.append(el("span", "knob"));
+  button.addEventListener("click", () => change(!on));
+  return button;
+}
+
+function settingRow(label: string, on: boolean, change: (next: boolean) => void, disabled = false): HTMLElement {
+  const row = el("label", "setting");
+  const name = el("span", "setting-name");
+  name.textContent = label;
+  row.append(name, switchButton(on, disabled, change));
+  row.classList.toggle("disabled", disabled);
+  return row;
+}
+
+function save(next: Config) {
+  config = next;
+  invoke<Config>("set_settings", { config: next }).then((stored) => {
+    config = stored;
+    if (kind === "settings") renderSettings();
+  });
+}
+
+function widgetRows(current: Config): HTMLElement {
+  const list = el("div", "widget-list");
+  current.order.forEach((widget) => {
+    const row = el("div", "widget-row");
+    row.dataset.widget = widget;
+    const handle = el("span", "handle");
+    handle.textContent = "⋮⋮";
+    const name = el("span", "setting-name");
+    name.textContent = widgetLabels[widget];
+    const toggle = switchButton(current.show[widget], false, (next) => save({ ...current, show: { ...current.show, [widget]: next } }));
+    row.append(handle, name, toggle);
+    handle.addEventListener("pointerdown", (event) => startDrag(event, list, row, current));
+    list.append(row);
+  });
+  return list;
+}
+
+function startDrag(event: PointerEvent, list: HTMLElement, row: HTMLElement, current: Config) {
+  event.preventDefault();
+  const handle = event.currentTarget as HTMLElement;
+  handle.setPointerCapture(event.pointerId);
+  row.classList.add("dragging");
+  const move = (moveEvent: PointerEvent) => {
+    const others = Array.from(list.children).filter((child) => child !== row) as HTMLElement[];
+    const before = others.find((other) => {
+      const box = other.getBoundingClientRect();
+      return moveEvent.clientY < box.top + box.height / 2;
+    });
+    if (before) list.insertBefore(row, before);
+    else list.append(row);
+  };
+  const end = () => {
+    handle.removeEventListener("pointermove", move);
+    handle.removeEventListener("pointerup", end);
+    handle.removeEventListener("pointercancel", end);
+    row.classList.remove("dragging");
+    const order = Array.from(list.children).map((child) => (child as HTMLElement).dataset.widget as Widget);
+    const from = current.order.indexOf(row.dataset.widget as Widget);
+    const to = order.indexOf(row.dataset.widget as Widget);
+    if (from !== to) save({ ...current, order: moveItem(current.order, from, to) });
+  };
+  handle.addEventListener("pointermove", move);
+  handle.addEventListener("pointerup", end);
+  handle.addEventListener("pointercancel", end);
+}
+
+function monitorChoice(current: Config): HTMLElement {
+  const group = el("div", "choices");
+  const options: [Config["monitors"], string][] = [
+    ["all", "Todos os monitores"],
+    ["primary", "Só o principal"],
+  ];
+  for (const [value, label] of options) {
+    const button = el("button", "choice");
+    button.textContent = label;
+    button.setAttribute("aria-pressed", String(current.monitors === value));
+    button.addEventListener("click", () => {
+      if (current.monitors !== value) save({ ...current, monitors: value });
+    });
+    group.append(button);
+  }
+  return group;
+}
+
+function renderSettings() {
+  if (!config) {
+    settingsView.replaceChildren();
+    reportHeight();
+    return;
+  }
+  const current = config;
+  const noOrca = !current.show.orca;
+  const notices: HTMLElement[] = [
+    settingRow("Quando precisa de você", current.notify_waiting, (next) => save({ ...current, notify_waiting: next }), noOrca),
+    settingRow("Quando termina", current.notify_done, (next) => save({ ...current, notify_done: next }), noOrca),
+    settingRow("Com som", current.notify_sound, (next) => save({ ...current, notify_sound: next }), noOrca),
+  ];
+  if (noOrca) {
+    const hint = el("div", "hint setting-hint");
+    hint.textContent = "Ligue o Orca na barra pra receber avisos";
+    notices.push(hint);
+  }
+  const versionLine = el("div", "hint setting-hint");
+  versionLine.textContent = version ? `Versão ${version}` : "";
+  const title = el("div", "settings-title");
+  title.textContent = "Configurações";
+  settingsView.replaceChildren(
+    title,
+    heading("Barra"),
+    widgetRows(current),
+    heading("Monitores"),
+    monitorChoice(current),
+    heading("Aparência"),
+    settingRow("Modo compacto", current.compact, (next) => save({ ...current, compact: next })),
+    heading("Avisos"),
+    ...notices,
+    heading("Sistema"),
+    settingRow("Iniciar com o Windows", current.autostart, (next) => save({ ...current, autostart: next })),
+    versionLine,
+  );
+  reportHeight();
+}
+
 function show(next: PanelKind) {
   kind = next;
   orcaView.hidden = kind !== "orca";
   systemView.hidden = kind !== "system";
   mediaView.hidden = kind !== "media";
+  settingsView.hidden = kind !== "settings";
   if (kind === "orca") renderOrca();
   else if (kind === "system") renderSystem(null);
+  else if (kind === "settings") {
+    renderSettings();
+    invoke<Config>("get_settings").then((stored) => {
+      config = stored;
+      if (kind === "settings") renderSettings();
+    });
+  }
   else {
     mediaShape = "-";
     renderMedia(null);
@@ -306,6 +466,11 @@ async function start() {
     if (kind === "system") renderSystem(event.payload);
   });
   await listen<PanelKind>("panel-kind", (event) => show(event.payload));
+  await listen<Config>("config", (event) => {
+    config = event.payload;
+    if (kind === "settings") renderSettings();
+  });
+  version = await getVersion();
   await listen<Chip[]>("orca", (event) => {
     chips = event.payload;
     if (kind === "orca") renderOrca();

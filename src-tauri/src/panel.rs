@@ -12,6 +12,7 @@ pub enum PanelKind {
     Orca,
     System,
     Media,
+    Settings,
 }
 
 #[derive(Debug, Default)]
@@ -61,6 +62,11 @@ mod tests {
         assert!(!reopen_blocked(hidden(PanelKind::Orca, "bar-1", 1000).as_ref(), PanelKind::Orca, "bar-1", 1400));
         assert!(!reopen_blocked(hidden(PanelKind::System, "bar-1", 1000).as_ref(), PanelKind::Orca, "bar-1", 1200));
         assert!(!reopen_blocked(None, PanelKind::Orca, "bar-1", 1200));
+    }
+
+    #[test]
+    fn settings_kind_serializes() {
+        assert_eq!(serde_json::to_string(&PanelKind::Settings).unwrap(), "\"settings\"");
     }
 
     #[test]

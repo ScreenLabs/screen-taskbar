@@ -55,6 +55,7 @@ struct State {
     panel: Mutex<panel::PanelRuntime>,
     settings: Mutex<Config>,
     art: Mutex<media::ArtCache>,
+    menu_anchor: Mutex<Option<(String, f64)>>,
 }
 
 fn settings(app: &AppHandle) -> Config {
@@ -168,36 +169,24 @@ fn start_media(app: &AppHandle) {
     });
 }
 
-const MENU_ORCA: &str = "orca";
-const MENU_SCREEN: &str = "screen";
-const MENU_SYSTEM: &str = "system";
-const MENU_MEDIA: &str = "media";
-const MENU_NOTIFICATIONS: &str = "notifications";
-const MENU_AUTOSTART: &str = "autostart";
+const MENU_SETTINGS: &str = "settings";
 const MENU_QUIT: &str = "quit";
 
 #[tauri::command]
-fn show_menu(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
-    use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
-    let current = settings(&app);
-    let check = |id: &str, label: &str, on: bool| CheckMenuItem::with_id(&app, id, label, true, on, None::<&str>);
+fn show_menu(app: AppHandle, window: WebviewWindow, anchor_x: f64) -> Result<(), String> {
+    use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
     let build = || -> tauri::Result<Menu<tauri::Wry>> {
         Menu::with_items(
             &app,
             &[
-                &check(MENU_ORCA, "Orca", current.show.orca)?,
-                &check(MENU_SCREEN, "Screen", current.show.screen)?,
-                &check(MENU_SYSTEM, "CPU e RAM", current.show.system)?,
-                &check(MENU_MEDIA, "Música", current.show.media)?,
-                &PredefinedMenuItem::separator(&app)?,
-                &check(MENU_NOTIFICATIONS, "Notificações", current.notify_waiting || current.notify_done)?,
-                &check(MENU_AUTOSTART, "Iniciar com o Windows", current.autostart)?,
+                &MenuItem::with_id(&app, MENU_SETTINGS, "Configurações…", true, None::<&str>)?,
                 &PredefinedMenuItem::separator(&app)?,
                 &MenuItem::with_id(&app, MENU_QUIT, "Sair", true, None::<&str>)?,
             ],
         )
     };
     let menu = build().map_err(|e| e.to_string())?;
+    *app.state::<State>().menu_anchor.lock().unwrap() = Some((window.label().to_string(), anchor_x));
     if let Ok(hwnd) = window.hwnd() {
         focus::focus_window(hwnd.0 as isize);
     }
@@ -213,33 +202,21 @@ fn apply_autostart(app: &AppHandle, on: bool) {
 }
 
 fn on_menu(app: &AppHandle, id: &str) {
-    if id == MENU_QUIT {
-        app.exit(0);
-        return;
-    }
-    let updated = {
-        let state = app.state::<State>();
-        let mut config = state.settings.lock().unwrap();
-        match id {
-            MENU_ORCA => config.show.orca = !config.show.orca,
-            MENU_SCREEN => config.show.screen = !config.show.screen,
-            MENU_SYSTEM => config.show.system = !config.show.system,
-            MENU_MEDIA => config.show.media = !config.show.media,
-            MENU_NOTIFICATIONS => {
-                let on = !(config.notify_waiting || config.notify_done);
-                config.notify_waiting = on;
-                config.notify_done = on;
-            }
-            MENU_AUTOSTART => config.autostart = !config.autostart,
-            _ => return,
+    match id {
+        MENU_QUIT => app.exit(0),
+        MENU_SETTINGS => {
+            let Some((label, anchor_x)) = app.state::<State>().menu_anchor.lock().unwrap().take() else {
+                return;
+            };
+            let handle = app.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Some(bar) = handle.get_webview_window(&label) {
+                    open_panel(&handle, &bar, PanelKind::Settings, anchor_x);
+                }
+            });
         }
-        config.clone()
-    };
-    let _ = config::save(&config::config_path(), &updated);
-    if id == MENU_AUTOSTART {
-        apply_autostart(app, updated.autostart);
+        _ => {}
     }
-    publish_settings(app, &updated);
 }
 
 fn publish_settings(app: &AppHandle, config: &Config) {

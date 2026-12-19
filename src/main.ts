@@ -83,7 +83,7 @@ async function start() {
   await listen<BarSettings>("settings", (e) => showSettings(e.payload));
   document.addEventListener("contextmenu", (e) => {
     e.preventDefault();
-    invoke("show_menu");
+    invoke("show_menu", { anchorX: e.clientX });
   });
   await listen<MediaInfo | null>("media", (e) => {
     renderMedia(mediaEl, e.payload);

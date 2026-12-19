@@ -373,3 +373,108 @@ h4:not(:first-child) {
   text-align: right;
   opacity: 0.6;
 }
+
+.settings-title {
+  margin: 0 6px 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.setting,
+.widget-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 10px;
+  border-radius: 8px;
+}
+
+.setting:hover,
+.widget-row:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.setting.disabled {
+  opacity: 0.45;
+}
+
+.setting-name {
+  flex: 1;
+}
+
+.setting-hint {
+  padding: 2px 10px 0;
+}
+
+.widget-row.dragging {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.handle {
+  cursor: grab;
+  letter-spacing: -0.2em;
+  opacity: 0.5;
+  touch-action: none;
+}
+
+.widget-row.dragging .handle {
+  cursor: grabbing;
+}
+
+.switch {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.switch[aria-checked="true"] {
+  background: #4c8dff;
+}
+
+.switch:disabled {
+  cursor: default;
+}
+
+.knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+
+.switch[aria-checked="true"] .knob {
+  transform: translateX(16px);
+}
+
+.choices {
+  display: flex;
+  gap: 6px;
+  padding: 2px 10px 4px;
+}
+
+.choice {
+  flex: 1;
+  padding: 7px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.choice[aria-pressed="true"] {
+  border-color: #4c8dff;
+  background: rgba(76, 141, 255, 0.16);
+}

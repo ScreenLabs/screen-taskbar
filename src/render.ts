@@ -206,6 +206,22 @@ export interface Show {
   media: boolean;
 }
 
+export const widgetLabels: Record<Widget, string> = {
+  orca: "Orca",
+  screen: "Screen",
+  system: "CPU e RAM",
+  gpu: "GPU",
+  network: "Rede",
+  media: "Música",
+};
+
+export function moveItem<T>(list: T[], from: number, to: number): T[] {
+  const result = list.slice();
+  const [item] = result.splice(from, 1);
+  result.splice(to, 0, item);
+  return result;
+}
+
 export interface BarSettings {
   show: Show;
   order: Widget[];
