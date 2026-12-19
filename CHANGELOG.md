@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.3
+
+- O menu do botão direito abre inteiro acima da barra: o **Sair** não fica mais escondido, e o menu não some sozinho ao abrir.
+- O painel de **Configurações** abre na hora, sem congelar a barra nem aparecer cortado.
+
 ## 0.3.2
 
 - O volume do painel de música agora é o volume geral do Windows, o mesmo do ícone de som da barra de tarefas.
