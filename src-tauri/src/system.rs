@@ -9,6 +9,7 @@ use crate::processes::{self, CpuMeter, IDLE_PROCESS};
 pub struct SystemStats {
     pub cpu_percent: u8,
     pub ram_used_gb: u32,
+    pub ram_percent: u8,
     pub gpu_percent: Option<u8>,
     pub net: Option<crate::network::NetRate>,
 }
@@ -30,6 +31,13 @@ pub struct TopProcesses {
 }
 
 const MIB: u64 = 1024 * 1024;
+
+fn ram_percent(used: u64, total: u64) -> u8 {
+    if total == 0 {
+        return 0;
+    }
+    ((used as f64 / total as f64) * 100.0).round().clamp(0.0, 100.0) as u8
+}
 
 fn display_name(key: &str) -> String {
     let base = key.strip_suffix(".exe").unwrap_or(key);
@@ -92,6 +100,7 @@ impl SystemSampler {
         SystemStats {
             cpu_percent: cpu_to_percent(self.system.global_cpu_usage()),
             ram_used_gb: bytes_to_gb(self.system.used_memory()),
+            ram_percent: ram_percent(self.system.used_memory(), self.system.total_memory()),
             gpu_percent: None,
             net: None,
         }
@@ -101,6 +110,13 @@ impl SystemSampler {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ram_percent_rounds_and_survives_zero_total() {
+        assert_eq!(ram_percent(8, 16), 50);
+        assert_eq!(ram_percent(2, 3), 67);
+        assert_eq!(ram_percent(5, 0), 0);
+    }
 
     #[test]
     fn bytes_convert_to_rounded_gb() {

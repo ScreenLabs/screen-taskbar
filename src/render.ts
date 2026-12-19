@@ -37,6 +37,7 @@ export interface NetRate {
 export interface SystemStats {
   cpuPercent: number;
   ramUsedGb: number;
+  ramPercent: number;
   gpuPercent: number | null;
   net: NetRate | null;
 }
@@ -499,7 +500,7 @@ function setMeter(root: HTMLElement, meterId: string, valueId: string, value: st
 
 export function renderSystem(root: HTMLElement, stats: SystemStats, parts: Parts = {}) {
   setMeter(root, "cpu-meter", "cpu", `${stats.cpuPercent}%`, `CPU ${stats.cpuPercent}%`);
-  setMeter(root, "ram-meter", "ram", `${stats.ramUsedGb} GB`, `RAM ${stats.ramUsedGb} GB`);
+  setMeter(root, "ram-meter", "ram", partOn(parts, "ram.percent") ? `${stats.ramPercent}%` : `${stats.ramUsedGb} GB`, `RAM ${stats.ramUsedGb} GB (${stats.ramPercent}%)`);
   const gpu = root.querySelector<HTMLElement>("#gpu-meter")!;
   gpu.hidden = stats.gpuPercent === null;
   if (stats.gpuPercent !== null) setMeter(root, "gpu-meter", "gpu", `${stats.gpuPercent}%`, `GPU ${stats.gpuPercent}%`);

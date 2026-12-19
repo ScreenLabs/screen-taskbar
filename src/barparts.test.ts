@@ -94,7 +94,7 @@ describe("chats with every visible counter off", () => {
 describe("network tooltip", () => {
   it("keeps the unit even when the bar hides it", () => {
     const root = bar();
-    renderSystem(root, { cpuPercent: 1, ramUsedGb: 1, gpuPercent: null, net: { downBps: 500 * 1024, upBps: 2 * 1024 * 1024 } }, { "net.unit": false });
+    renderSystem(root, { cpuPercent: 1, ramUsedGb: 1, ramPercent: 3, gpuPercent: null, net: { downBps: 500 * 1024, upBps: 2 * 1024 * 1024 } }, { "net.unit": false });
     expect(root.querySelector<HTMLElement>("#net")!.title).toBe("↓ 500 KB/s ↑ 2,0 MB/s");
     expect(root.querySelector("#net-down")!.textContent).toBe("0,5");
   });
@@ -156,5 +156,17 @@ describe("polish", () => {
   it("starts with the default-off icons hidden before settings arrive", () => {
     const root = bar();
     for (const id of ["cpu", "ram", "gpu"]) expect(root.querySelector(`#${id}-meter .icon`)!.hasAttribute("data-part-off")).toBe(true);
+  });
+});
+
+describe("RAM as a percentage", () => {
+  it("shows GB by default and percent when asked", () => {
+    const root = bar();
+    const stats = { cpuPercent: 10, ramUsedGb: 27, ramPercent: 42, gpuPercent: null, net: null };
+    renderSystem(root, stats, {});
+    expect(root.querySelector("#ram")!.textContent).toBe("27 GB");
+    renderSystem(root, stats, { "ram.percent": true });
+    expect(root.querySelector("#ram")!.textContent).toBe("42%");
+    expect(root.querySelector<HTMLElement>("#ram-meter")!.title).toBe("RAM 27 GB (42%)");
   });
 });

@@ -1,6 +1,6 @@
 [package]
 name = "taskbar"
-version = "0.8.1"
+version = "0.8.2"
 description = "Barra de widgets da Screen para o Windows"
 authors = ["ScreenLabs"]
 license = "MIT"
