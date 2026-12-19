@@ -206,6 +206,8 @@ export type Widget = "orca" | "screen" | "system" | "gpu" | "network" | "media" 
 
 export type Accent = "azul" | "verde" | "roxo" | "rosa" | "laranja" | "vermelho" | "ciano" | "amarelo";
 
+export type AccentSetting = Accent | `#${string}`;
+
 export interface Show {
   orca: boolean;
   t3: boolean;
@@ -240,7 +242,7 @@ export interface BarSettings {
   show: Show;
   order: Widget[];
   compact: boolean;
-  accent: Accent;
+  accent: AccentSetting;
 }
 
 export const accents: Record<Accent, string> = {
@@ -265,9 +267,43 @@ export const accentNames: Record<Accent, string> = {
   amarelo: "Amarelo",
 };
 
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+export function isCustomAccent(accent: string): boolean {
+  return HEX_COLOR.test(accent);
+}
+
 export function applyAccent(root: HTMLElement, accent: string) {
-  const color = accents[accent as Accent] ?? accents.azul;
+  const color = isCustomAccent(accent) ? accent.toLowerCase() : (accents[accent as Accent] ?? accents.azul);
   root.style.setProperty("--accent", color);
+}
+
+const CUSTOM_SATURATION = 0.85;
+const CUSTOM_LIGHTNESS = 0.65;
+
+export function hueToHex(hue: number): string {
+  const chroma = (1 - Math.abs(2 * CUSTOM_LIGHTNESS - 1)) * CUSTOM_SATURATION;
+  const sector = (((hue % 360) + 360) % 360) / 60;
+  const x = chroma * (1 - Math.abs((sector % 2) - 1));
+  const [r, g, b] = [
+    [chroma, x, 0],
+    [x, chroma, 0],
+    [0, chroma, x],
+    [0, x, chroma],
+    [x, 0, chroma],
+    [chroma, 0, x],
+  ][Math.floor(sector) % 6];
+  const m = CUSTOM_LIGHTNESS - chroma / 2;
+  return `#${[r, g, b].map((v) => Math.round((v + m) * 255).toString(16).padStart(2, "0")).join("")}`;
+}
+
+export function hexToHue(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b);
+  const delta = max - Math.min(r, g, b);
+  if (delta === 0) return 0;
+  const hue = max === r ? ((g - b) / delta) % 6 : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4;
+  return Math.round((hue * 60 + 360) % 360);
 }
 
 const widgetElements: Record<Widget, string[]> = {

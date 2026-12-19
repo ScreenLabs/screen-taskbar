@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyAccent, formatDuration, renderMic, renderObs, updateTooltip } from "./render";
+import { applyAccent, hexToHue, hueToHex, formatDuration, renderMic, renderObs, updateTooltip } from "./render";
 
 describe("applyAccent", () => {
   it("sets the css variable", () => {
@@ -115,5 +115,19 @@ describe("renderObs", () => {
     const el = obs();
     renderObs(el, { ...idle, recording: true, recordMs: 754_000, streaming: true, streamMs: 3_723_000 });
     expect(el.textContent).toBe("LIVE 1:02:03 · ● REC 12:34");
+  });
+});
+
+describe("custom accent", () => {
+  it("applies a hex color as is", () => {
+    const root = document.createElement("div");
+    applyAccent(root, "#ff8800");
+    expect(root.style.getPropertyValue("--accent")).toBe("#ff8800");
+  });
+
+  it("turns a hue into a bright hex", () => {
+    expect(hueToHex(0)).toBe("#f25a5a");
+    expect(hueToHex(120)).toBe("#5af25a");
+    expect(hexToHue("#5af25a")).toBe(120);
   });
 });

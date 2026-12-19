@@ -15,7 +15,7 @@ mod update;
 mod t3;
 
 use agents::{Agent, Chip, ChipState, Notice, Source};
-use config::{Accent, Config, Show, Widget};
+use config::{Config, Show, Widget};
 use mcping::ScreenStatus;
 use panel::PanelKind;
 use serde::Serialize;
@@ -60,11 +60,11 @@ struct BarSettings {
     show: Show,
     order: Vec<Widget>,
     compact: bool,
-    accent: Accent,
+    accent: String,
 }
 
 fn bar_settings(config: &Config) -> BarSettings {
-    BarSettings { show: config.show, order: config.order.clone(), compact: config.compact, accent: config.accent }
+    BarSettings { show: config.show, order: config.order.clone(), compact: config.compact, accent: config.accent.clone() }
 }
 
 #[derive(Default)]
@@ -391,6 +391,7 @@ fn get_settings(app: AppHandle) -> Config {
 fn set_settings(app: AppHandle, config: Config) -> Config {
     let mut config = config;
     config.order = config::normalize_order(&config.order);
+    config.accent = config::normalize_accent(&config.accent);
     let previous = {
         let state = app.state::<State>();
         let mut stored = state.settings.lock().unwrap();

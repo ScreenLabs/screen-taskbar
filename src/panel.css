@@ -535,6 +535,38 @@ h4:not(:first-child) {
   outline-color: #e8ecf5;
 }
 
+.swatch.custom {
+  background: conic-gradient(#f25a5a, #f2f25a, #5af25a, #5af2f2, #5a5af2, #f25af2, #f25a5a);
+}
+
+.swatch.custom[aria-pressed="true"] {
+  background: radial-gradient(var(--custom) 45%, transparent 47%), conic-gradient(#f25a5a, #f2f25a, #5af25a, #5af2f2, #5a5af2, #f25af2, #f25a5a);
+}
+
+.hue-row {
+  padding: 2px 10px 8px;
+}
+
+.hue-slider {
+  width: 100%;
+  height: 10px;
+  margin: 0;
+  border-radius: 5px;
+  outline: none;
+  background: linear-gradient(to right, #f25a5a, #f2f25a, #5af25a, #5af2f2, #5a5af2, #f25af2, #f25a5a);
+  cursor: pointer;
+  appearance: none;
+}
+
+.hue-slider::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #202128;
+  border-radius: 50%;
+  background: #ffffff;
+  appearance: none;
+}
+
 .check-update:disabled {
   cursor: default;
   opacity: 0.6;

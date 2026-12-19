@@ -23,26 +23,29 @@ pub struct Config {
     pub order: Vec<Widget>,
     pub show: Show,
     #[serde(deserialize_with = "lenient_accent")]
-    pub accent: Accent,
+    pub accent: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Accent {
-    #[default]
-    Azul,
-    Verde,
-    Roxo,
-    Rosa,
-    Laranja,
-    Vermelho,
-    Ciano,
-    Amarelo,
+pub const ACCENTS: [&str; 8] = ["azul", "verde", "roxo", "rosa", "laranja", "vermelho", "ciano", "amarelo"];
+
+pub fn normalize_accent(value: &str) -> String {
+    let value = value.trim().to_lowercase();
+    let hex = value.strip_prefix('#').is_some_and(|digits| digits.len() == 6 && digits.chars().all(|c| c.is_ascii_hexdigit()));
+    if hex || ACCENTS.contains(&value.as_str()) { value } else { ACCENTS[0].to_string() }
 }
 
-fn lenient_accent<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Accent, D::Error> {
-    let name = String::deserialize(deserializer)?;
-    Ok(Accent::deserialize(serde::de::value::StrDeserializer::<serde::de::value::Error>::new(&name)).unwrap_or_default())
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RawAccent {
+    Name(String),
+    Other(serde::de::IgnoredAny),
+}
+
+fn lenient_accent<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    Ok(match RawAccent::deserialize(deserializer)? {
+        RawAccent::Name(name) => normalize_accent(&name),
+        RawAccent::Other(_) => ACCENTS[0].to_string(),
+    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -133,7 +136,7 @@ impl Default for Config {
             monitors: Monitors::All,
             order: Widget::ALL.to_vec(),
             show: Show::default(),
-            accent: Accent::Azul,
+            accent: ACCENTS[0].to_string(),
         }
     }
 }
@@ -279,7 +282,7 @@ mod tests {
     fn defaults_v4() {
         let config = Config::default();
         assert!(config.show.mic && config.show.obs);
-        assert_eq!(config.accent, Accent::Azul);
+        assert_eq!(config.accent, "azul");
         assert_eq!(config.order[config.order.len() - 2..], [Widget::Mic, Widget::Obs]);
     }
 
@@ -297,7 +300,7 @@ mod tests {
         let path = temp_file("config.toml");
         fs::write(&path, "accent = \"chartreuse\"\ncompact = true\n").unwrap();
         let config = load(&path);
-        assert_eq!(config.accent, Accent::Azul);
+        assert_eq!(config.accent, "azul");
         assert!(config.compact);
     }
 
@@ -305,8 +308,31 @@ mod tests {
     fn accent_round_trips() {
         let path = temp_file("config.toml");
         let mut config = Config::default();
-        config.accent = Accent::Roxo;
+        config.accent = "roxo".into();
         save(&path, &config).unwrap();
-        assert_eq!(load(&path).accent, Accent::Roxo);
+        assert_eq!(load(&path).accent, "roxo");
+    }
+
+    #[test]
+    fn custom_accent_round_trips() {
+        let path = temp_file("config.toml");
+        fs::write(&path, "accent = \"#FF8800\"\n").unwrap();
+        assert_eq!(load(&path).accent, "#ff8800");
+    }
+
+    #[test]
+    fn bad_hex_accent_falls_back() {
+        assert_eq!(normalize_accent("#ff88"), "azul");
+        assert_eq!(normalize_accent("#gg8800"), "azul");
+        assert_eq!(normalize_accent("Verde"), "verde");
+    }
+
+    #[test]
+    fn non_string_accent_keeps_other_settings() {
+        let path = temp_file("config.toml");
+        fs::write(&path, "accent = 3\ncompact = true\n").unwrap();
+        let config = load(&path);
+        assert_eq!(config.accent, "azul");
+        assert!(config.compact);
     }
 }

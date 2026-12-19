@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Accent, BarSettings, Chip, accentNames, accents, applyAccent, MediaDetails, OVERDUE_MS, ProcRow, Show, TopProcesses, Widget, formatClock, formatMemory, moveItem, panelSections, rowTime, sourceNames, widgetLabels } from "./render";
+import { Accent, AccentSetting, BarSettings, Chip, accentNames, accents, applyAccent, hexToHue, hueToHex, isCustomAccent, MediaDetails, OVERDUE_MS, ProcRow, Show, TopProcesses, Widget, formatClock, formatMemory, moveItem, panelSections, rowTime, sourceNames, widgetLabels } from "./render";
 
 type PanelKind = "orca" | "system" | "media" | "settings";
 
@@ -15,7 +15,7 @@ interface Config {
   notify_done: boolean;
   notify_sound: boolean;
   autostart: boolean;
-  accent: Accent;
+  accent: AccentSetting;
   [key: string]: unknown;
 }
 type ReplyMode = "reply" | "hint" | "none";
@@ -405,7 +405,10 @@ function monitorChoice(current: Config): HTMLElement {
   return group;
 }
 
-function accentChoice(current: Config): HTMLElement {
+let customOpen = false;
+
+function accentChoice(current: Config): HTMLElement[] {
+  const custom = isCustomAccent(current.accent);
   const group = el("div", "swatches");
   for (const accent of Object.keys(accents) as Accent[]) {
     const button = el("button", "swatch");
@@ -414,11 +417,39 @@ function accentChoice(current: Config): HTMLElement {
     button.setAttribute("aria-label", accentNames[accent]);
     button.setAttribute("aria-pressed", String(current.accent === accent));
     button.addEventListener("click", () => {
+      customOpen = false;
       if (current.accent !== accent) save({ ...current, accent });
+      else renderSettings();
     });
     group.append(button);
   }
-  return group;
+  const customButton = el("button", "swatch custom");
+  customButton.title = "Personalizada";
+  customButton.setAttribute("aria-label", "Cor personalizada");
+  customButton.setAttribute("aria-pressed", String(custom));
+  if (custom) customButton.style.setProperty("--custom", current.accent);
+  customButton.addEventListener("click", () => {
+    customOpen = true;
+    if (!custom) save({ ...current, accent: hueToHex(hexToHue(accents.azul)) as AccentSetting });
+    else renderSettings();
+  });
+  group.append(customButton);
+  if (!custom || !customOpen) return [group];
+  const slider = el("input", "hue-slider");
+  slider.type = "range";
+  slider.min = "0";
+  slider.max = "359";
+  slider.value = String(hexToHue(current.accent));
+  slider.setAttribute("aria-label", "Escolher a cor");
+  slider.addEventListener("input", () => {
+    const color = hueToHex(Number(slider.value));
+    applyAccent(document.documentElement, color);
+    customButton.style.setProperty("--custom", color);
+  });
+  slider.addEventListener("change", () => save({ ...current, accent: hueToHex(Number(slider.value)) as AccentSetting }));
+  const row = el("div", "hue-row");
+  row.append(slider);
+  return [group, row];
 }
 
 function checkForUpdate(button: HTMLButtonElement, status: HTMLElement) {
@@ -480,7 +511,7 @@ function renderSettings() {
     heading("Aparência"),
     settingRow("Modo compacto", current.compact, (next) => save({ ...current, compact: next })),
     settingLabel("Cor de destaque"),
-    accentChoice(current),
+    ...accentChoice(current),
     heading("Avisos"),
     ...notices,
     heading("Sistema"),
