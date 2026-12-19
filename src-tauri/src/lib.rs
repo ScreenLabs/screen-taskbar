@@ -176,7 +176,7 @@ fn show_menu(app: AppHandle) -> Result<(), String> {
                 &check(MENU_SYSTEM, "CPU e RAM", current.show.system)?,
                 &check(MENU_MEDIA, "Música", current.show.media)?,
                 &PredefinedMenuItem::separator(&app)?,
-                &check(MENU_NOTIFICATIONS, "Notificações", current.notifications)?,
+                &check(MENU_NOTIFICATIONS, "Notificações", current.notify_waiting || current.notify_done)?,
                 &check(MENU_AUTOSTART, "Iniciar com o Windows", current.autostart)?,
                 &PredefinedMenuItem::separator(&app)?,
                 &MenuItem::with_id(&app, MENU_QUIT, "Sair", true, None::<&str>)?,
@@ -212,7 +212,11 @@ fn on_menu(app: &AppHandle, id: &str) {
             MENU_SCREEN => config.show.screen = !config.show.screen,
             MENU_SYSTEM => config.show.system = !config.show.system,
             MENU_MEDIA => config.show.media = !config.show.media,
-            MENU_NOTIFICATIONS => config.notifications = !config.notifications,
+            MENU_NOTIFICATIONS => {
+                let on = !(config.notify_waiting || config.notify_done);
+                config.notify_waiting = on;
+                config.notify_done = on;
+            }
             MENU_AUTOSTART => config.autostart = !config.autostart,
             _ => return,
         }
@@ -433,7 +437,7 @@ fn start_pollers(app: &AppHandle, config: Config) {
             if let Ok(json) = orca::fetch_agents_json(&cli).await {
                 let agents = orca::parse_agents(&json);
                 let notices = orca::transitions(previous.as_deref(), &agents);
-                if current.notifications {
+                if current.notify_waiting || current.notify_done {
                     notify(&handle, notices);
                 }
                 previous = orca::next_previous(previous.take(), agents.clone());

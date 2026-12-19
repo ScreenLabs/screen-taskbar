@@ -10,9 +10,64 @@ pub struct Config {
     pub system_poll_secs: u64,
     pub done_window_mins: u64,
     pub orca_cli: Option<String>,
-    pub notifications: bool,
+    #[serde(skip_serializing)]
+    pub notifications: Option<bool>,
+    pub notify_waiting: bool,
+    pub notify_done: bool,
+    pub notify_sound: bool,
     pub autostart: bool,
+    pub compact: bool,
+    pub monitors: Monitors,
+    #[serde(deserialize_with = "lenient_order")]
+    pub order: Vec<Widget>,
     pub show: Show,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Widget {
+    Orca,
+    Screen,
+    System,
+    Gpu,
+    Network,
+    Media,
+}
+
+impl Widget {
+    pub const ALL: [Widget; 6] = [Widget::Orca, Widget::Screen, Widget::System, Widget::Gpu, Widget::Network, Widget::Media];
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Monitors {
+    #[default]
+    All,
+    Primary,
+}
+
+fn lenient_order<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<Widget>, D::Error> {
+    let names = Vec::<String>::deserialize(deserializer)?;
+    Ok(names.iter().filter_map(|name| Widget::deserialize(serde::de::value::StrDeserializer::<serde::de::value::Error>::new(name)).ok()).collect())
+}
+
+pub fn normalize_order(order: &[Widget]) -> Vec<Widget> {
+    let mut result: Vec<Widget> = Vec::with_capacity(Widget::ALL.len());
+    for widget in order.iter().chain(Widget::ALL.iter()) {
+        if !result.contains(widget) {
+            result.push(*widget);
+        }
+    }
+    result
+}
+
+fn migrate(mut config: Config) -> Config {
+    if config.notifications.take() == Some(false) {
+        config.notify_waiting = false;
+        config.notify_done = false;
+    }
+    config.order = normalize_order(&config.order);
+    config
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -21,12 +76,14 @@ pub struct Show {
     pub orca: bool,
     pub screen: bool,
     pub system: bool,
+    pub gpu: bool,
+    pub network: bool,
     pub media: bool,
 }
 
 impl Default for Show {
     fn default() -> Self {
-        Self { orca: true, screen: true, system: true, media: true }
+        Self { orca: true, screen: true, system: true, gpu: true, network: true, media: true }
     }
 }
 
@@ -39,8 +96,14 @@ impl Default for Config {
             system_poll_secs: 1,
             done_window_mins: 30,
             orca_cli: None,
-            notifications: true,
+            notifications: None,
+            notify_waiting: true,
+            notify_done: true,
+            notify_sound: false,
             autostart: true,
+            compact: false,
+            monitors: Monitors::All,
+            order: Widget::ALL.to_vec(),
             show: Show::default(),
         }
     }
@@ -53,7 +116,7 @@ pub fn config_path() -> PathBuf {
 
 pub fn load(path: &Path) -> Config {
     match std::fs::read_to_string(path) {
-        Ok(text) => toml::from_str(&text).unwrap_or_default(),
+        Ok(text) => migrate(toml::from_str(&text).unwrap_or_default()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             let config = Config::default();
             if let Some(parent) = path.parent() {
@@ -121,8 +184,8 @@ mod tests {
     #[test]
     fn defaults_show_everything() {
         let config = Config::default();
-        assert_eq!(config.show, Show { orca: true, screen: true, system: true, media: true });
-        assert!(config.notifications);
+        assert_eq!(config.show, Show { orca: true, screen: true, system: true, gpu: true, network: true, media: true });
+        assert!(config.notify_waiting);
         assert!(config.autostart);
     }
 
@@ -131,8 +194,8 @@ mod tests {
         let path = temp_file("config.toml");
         fs::write(&path, "[show]\nmedia = false\n").unwrap();
         let config = load(&path);
-        assert_eq!(config.show, Show { orca: true, screen: true, system: true, media: false });
-        assert!(config.notifications);
+        assert_eq!(config.show, Show { orca: true, screen: true, system: true, gpu: true, network: true, media: false });
+        assert!(config.notify_waiting);
     }
 
     #[test]
@@ -140,7 +203,44 @@ mod tests {
         let path = temp_file("config.toml");
         let mut config = Config::default();
         config.show.orca = false;
-        config.notifications = false;
+        config.notify_done = false;
+        save(&path, &config).unwrap();
+        assert_eq!(load(&path), config);
+    }
+
+    #[test]
+    fn defaults_v3() {
+        let config = Config::default();
+        assert_eq!(config.order, Widget::ALL.to_vec());
+        assert_eq!(config.monitors, Monitors::All);
+        assert!(!config.compact);
+        assert!(config.notify_waiting && config.notify_done && !config.notify_sound);
+        assert!(config.show.gpu && config.show.network);
+    }
+
+    #[test]
+    fn old_notifications_off_migrates() {
+        let path = temp_file("config.toml");
+        fs::write(&path, "notifications = false\n").unwrap();
+        let config = load(&path);
+        assert!(!config.notify_waiting && !config.notify_done);
+    }
+
+    #[test]
+    fn order_is_repaired() {
+        let path = temp_file("config.toml");
+        fs::write(&path, "order = [\"media\", \"bogus\", \"media\", \"orca\"]\n").unwrap();
+        let config = load(&path);
+        assert_eq!(config.order, vec![Widget::Media, Widget::Orca, Widget::Screen, Widget::System, Widget::Gpu, Widget::Network]);
+    }
+
+    #[test]
+    fn monitors_primary_round_trips() {
+        let path = temp_file("config.toml");
+        let mut config = Config::default();
+        config.monitors = Monitors::Primary;
+        config.compact = true;
+        config.order = vec![Widget::Network, Widget::Orca, Widget::Screen, Widget::System, Widget::Gpu, Widget::Media];
         save(&path, &config).unwrap();
         assert_eq!(load(&path), config);
     }
