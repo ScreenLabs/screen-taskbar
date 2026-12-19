@@ -5,12 +5,22 @@ Widgets dentro da própria taskbar do Windows 11, no espaço vazio à esquerda:
 - **chats do Orca e threads do T3 Code**: "1 esperando você · 7 rodando · 2 terminaram". Fica vermelho quando alguém espera há 10 minutos ou mais. Clicando abre um painel com cada chat (repo, há quanto tempo, última mensagem), e dá pra responder quem está te esperando ali mesmo. Clicar numa thread do T3 abre ela no app;
 - **avisos do Windows** quando um chat fica te esperando, termina ou falha;
 - **quantos jogadores estão online na Screen**, com o ícone do servidor;
-- **CPU e RAM**. Clicando mostra os 5 programas que mais gastam;
-- **música tocando** (Spotify, YouTube ou qualquer player que o Windows reconheça), com voltar, pausar e pular.
+- **CPU, RAM e GPU**. Clicando mostra os 5 programas que mais gastam;
+- **rede**: velocidade de download e upload, só das placas de verdade (WSL, Hyper-V e VPN não entram);
+- **música tocando** (Spotify, YouTube ou qualquer player que o Windows reconheça), com voltar, pausar e pular. Clicando no título abre capa, tempo e volume.
 
-Botão direito na barra liga e desliga cada parte, os avisos e o iniciar com o Windows.
+Aparece na taskbar de **todos os monitores**.
 
-Não ocupa espaço da tela, some quando um jogo está em tela cheia e liga junto com o Windows.
+Botão direito na barra › **Configurações…** abre o painel com:
+
+- cada parte da barra ligada ou desligada, e a ordem delas (arraste pela alça);
+- Orca e T3 Code separados;
+- todos os monitores ou só o principal;
+- modo compacto (só ícones e números; passando o mouse mostra o texto completo);
+- avisos de "precisa de você" e de "terminou", com ou sem som;
+- iniciar com o Windows.
+
+Não ocupa espaço da tela, some no monitor onde um jogo está em tela cheia e liga junto com o Windows.
 
 Dica: desligue o botão **Widgets** (clima) em Configurações › Personalização › Barra de tarefas para liberar o espaço da esquerda.
 
@@ -44,7 +54,7 @@ A assinatura usa a chave privada nos secrets `TAURI_SIGNING_PRIVATE_KEY` e `TAUR
 
 ## Configuração
 
-`%APPDATA%\screen-taskbar\config.toml`, criado na primeira execução. O menu do botão direito altera a seção `[show]`, `notifications` e `autostart`.
+`%APPDATA%\screen-taskbar\config.toml`, criado na primeira execução. O painel de Configurações grava tudo aqui na hora.
 
 ```toml
 screen_host = "redescreen.com"
@@ -53,16 +63,25 @@ orca_poll_secs = 3
 t3_poll_secs = 3
 system_poll_secs = 1
 done_window_mins = 30
-notifications = true
+notify_waiting = true
+notify_done = true
+notify_sound = false
 autostart = true
+compact = false
+monitors = "all"
+order = ["orca", "screen", "system", "gpu", "network", "media"]
 
 [show]
 orca = true
 t3 = true
 screen = true
 system = true
+gpu = true
+network = true
 media = true
 ```
+
+`monitors` aceita `"all"` ou `"primary"`. Em `order`, nomes desconhecidos são ignorados e os que faltam entram no fim.
 
 `orca_cli = "C:/caminho/orca.exe"` força o executável do Orca; sem ele, usa `ORCA_CLI_COMMAND` ou `orca` do PATH.
 
