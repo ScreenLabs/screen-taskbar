@@ -602,14 +602,16 @@ fn start_t3_poller(app: &AppHandle, config: Config) {
     tauri::async_runtime::spawn(async move {
         let mut previous: Option<Vec<Agent>> = None;
         let mut failures = 0;
+        let mut reader = t3::Reader::default();
         loop {
             let current = settings(&handle);
             if !current.show.source_on(Source::T3) {
                 previous = None;
+                reader.stop();
                 tokio::time::sleep(interval).await;
                 continue;
             }
-            match t3::fetch(now_ms() - lookback_ms).await {
+            match reader.fetch(now_ms() - lookback_ms).await {
                 Ok(agents) => {
                     failures = 0;
                     let notices = agents::transitions(previous.as_deref(), &agents);

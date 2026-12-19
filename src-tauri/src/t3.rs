@@ -1,15 +1,25 @@
 use crate::agents::{Agent, AgentKind, ChipState, Source};
+use anyhow::Context;
 use rusqlite::{Connection, OpenFlags, Row};
+use serde::Deserialize;
 use serde_json::Value;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::time::Duration;
-use tokio::io::AsyncWriteExt;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
+use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const CONNECT_TIMEOUT: Duration = Duration::from_millis(500);
 const BUSY_TIMEOUT: Duration = Duration::from_secs(1);
 const SEND_TIMEOUT: Duration = Duration::from_secs(30);
+const WSL_SCRIPT: &str = include_str!("t3_wsl.py");
+const WSL_CLI: &str = ".t3/wsl-runtime/current/t3";
+const WSL_TIMEOUT: Duration = Duration::from_secs(5);
+const WSL_FAILURES_TO_CLEAR: u32 = 3;
+const WSL_RETRY: Duration = Duration::from_secs(60);
 
 const THREADS_SQL: &str = r#"
 SELECT
@@ -92,40 +102,67 @@ fn waiting(requests: &str, card_ms: Option<i64>) -> Option<Waiting> {
     })
 }
 
-fn to_agent(row: &Row, online: bool) -> rusqlite::Result<Option<Agent>> {
-    let status: String = row.get("status")?;
-    let started_ms: i64 = row.get("started_ms")?;
-    let completed_ms: Option<i64> = row.get("completed_ms")?;
-    let seen: bool = row.get("seen")?;
-    let last_message: String = row.get("last_message")?;
-    let waiting = waiting(&row.get::<_, String>("requests")?, row.get("card_ms")?);
-    let blocked = waiting.as_ref().is_some_and(|w| !w.can_answer);
-    let (state, updated_at_ms, last_message) = match (waiting, status.as_str(), completed_ms) {
-        (Some(_), _, _) if !online => return Ok(None),
-        (Some(waiting), _, _) => (ChipState::Waiting, waiting.since_ms, waiting.question.unwrap_or(last_message)),
-        (None, "preparing" | "starting" | "running" | "waiting", None) if online => (ChipState::Working, started_ms, last_message),
-        (None, "completed" | "failed", Some(at)) if !seen => (ChipState::Done, at, last_message),
-        _ => return Ok(None),
-    };
-    Ok(Some(Agent {
-        source: Source::T3,
+#[derive(Deserialize)]
+struct Thread {
+    id: String,
+    title: String,
+    project: String,
+    branch: String,
+    status: String,
+    started_ms: i64,
+    completed_ms: Option<i64>,
+    seen: i64,
+    last_message: String,
+    requests: String,
+    card_ms: Option<i64>,
+}
+
+fn to_thread(row: &Row) -> rusqlite::Result<Thread> {
+    Ok(Thread {
         id: row.get("id")?,
         title: row.get("title")?,
+        project: row.get("project")?,
+        branch: row.get("branch")?,
+        status: row.get("status")?,
+        started_ms: row.get("started_ms")?,
+        completed_ms: row.get("completed_ms")?,
+        seen: row.get("seen")?,
+        last_message: row.get("last_message")?,
+        requests: row.get("requests")?,
+        card_ms: row.get("card_ms")?,
+    })
+}
+
+fn to_agent(thread: Thread, online: bool) -> Option<Agent> {
+    let Thread { id, title, project, branch, status, started_ms, completed_ms, seen, last_message, requests, card_ms } = thread;
+    let waiting = waiting(&requests, card_ms);
+    let blocked = waiting.as_ref().is_some_and(|w| !w.can_answer);
+    let (state, updated_at_ms, last_message) = match (waiting, status.as_str(), completed_ms) {
+        (Some(_), _, _) if !online => return None,
+        (Some(waiting), _, _) => (ChipState::Waiting, waiting.since_ms, waiting.question.unwrap_or(last_message)),
+        (None, "preparing" | "starting" | "running" | "waiting", None) if online => (ChipState::Working, started_ms, last_message),
+        (None, "completed" | "failed", Some(at)) if seen == 0 => (ChipState::Done, at, last_message),
+        _ => return None,
+    };
+    Some(Agent {
+        source: Source::T3,
+        id,
+        title,
         state,
         updated_at_ms,
         kind: AgentKind::Chat,
         blocked,
-        repo: row.get("project")?,
-        workspace: row.get("branch")?,
+        repo: project,
+        workspace: branch,
         last_message,
         failed: state == ChipState::Done && status == "failed",
-    }))
+    })
 }
 
 pub fn read_threads(connection: &Connection, since_ms: i64, online: bool) -> rusqlite::Result<Vec<Agent>> {
     let mut statement = connection.prepare(THREADS_SQL)?;
-    let rows = statement.query_map([since_ms], |row| to_agent(row, online))?;
-    rows.filter_map(Result::transpose).collect()
+    let threads = statement.query_map([since_ms], to_thread)?;
+    threads.filter_map(|thread| thread.map(|thread| to_agent(thread, online)).transpose()).collect()
 }
 
 fn home() -> PathBuf {
@@ -152,20 +189,149 @@ async fn server_online(userdata: &Path) -> bool {
     matches!(tokio::time::timeout(CONNECT_TIMEOUT, tokio::net::TcpStream::connect(address)).await, Ok(Ok(_)))
 }
 
-pub async fn fetch(since_ms: i64) -> anyhow::Result<Vec<Agent>> {
-    let userdata = home().join("userdata");
-    let database = userdata.join("statev2.sqlite");
-    if !database.exists() {
-        return Ok(Vec::new());
+#[derive(Deserialize)]
+struct WslReply {
+    environment: String,
+    online: bool,
+    rows: Vec<Thread>,
+}
+
+struct WslOrigin {
+    distro: String,
+    environment: String,
+    threads: HashSet<String>,
+}
+
+static WSL_ORIGIN: Mutex<Option<WslOrigin>> = Mutex::new(None);
+
+fn set_wsl_origin(origin: Option<WslOrigin>) {
+    *WSL_ORIGIN.lock().unwrap() = origin;
+}
+
+fn wsl_origin(id: &str) -> Option<(String, String)> {
+    let origin = WSL_ORIGIN.lock().unwrap();
+    let origin = origin.as_ref().filter(|origin| origin.threads.contains(id))?;
+    Some((origin.distro.clone(), origin.environment.clone()))
+}
+
+fn wsl_distro(settings: &str) -> Option<String> {
+    let settings: Value = serde_json::from_str(settings).ok()?;
+    (settings["wslBackendEnabled"] == true).then(|| settings["wslDistro"].as_str().unwrap_or_default().to_string())
+}
+
+fn wsl_command(distro: &str) -> Command {
+    let mut command = Command::new("wsl.exe");
+    if !distro.is_empty() {
+        command.args(["-d", distro]);
     }
-    let online = server_online(&userdata).await;
-    let agents = tauri::async_runtime::spawn_blocking(move || {
-        let connection = Connection::open_with_flags(database, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
-        connection.busy_timeout(BUSY_TIMEOUT)?;
-        read_threads(&connection, since_ms, online)
-    })
-    .await??;
-    Ok(agents)
+    command.kill_on_drop(true);
+    #[cfg(windows)]
+    command.creation_flags(CREATE_NO_WINDOW);
+    command
+}
+
+fn wsl_bootstrap() -> String {
+    let script = format!("SQL = {}\n{WSL_SCRIPT}", Value::from(THREADS_SQL)).replace('\r', "");
+    format!("exec({})\n", Value::from(script))
+}
+
+struct WslHelper {
+    distro: String,
+    stdin: ChildStdin,
+    lines: Lines<BufReader<ChildStdout>>,
+    _child: Child,
+}
+
+impl WslHelper {
+    async fn start(distro: &str) -> anyhow::Result<Self> {
+        let mut child = wsl_command(distro)
+            .args(["-e", "python3", "-u", "-c", "exec(input())"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+        let mut stdin = child.stdin.take().context("wsl stdin")?;
+        let stdout = child.stdout.take().context("wsl stdout")?;
+        stdin.write_all(wsl_bootstrap().as_bytes()).await?;
+        Ok(Self { distro: distro.to_string(), stdin, lines: BufReader::new(stdout).lines(), _child: child })
+    }
+
+    async fn ask(&mut self, since_ms: i64) -> anyhow::Result<WslReply> {
+        self.stdin.write_all(format!("{since_ms}\n").as_bytes()).await?;
+        let line = tokio::time::timeout(WSL_TIMEOUT, self.lines.next_line()).await??.context("wsl helper closed")?;
+        Ok(serde_json::from_str(&line)?)
+    }
+}
+
+#[derive(Default)]
+pub struct Reader {
+    helper: Option<WslHelper>,
+    wsl: Vec<Agent>,
+    failures: u32,
+    retry_at: Option<Instant>,
+}
+
+impl Reader {
+    pub fn stop(&mut self) {
+        *self = Self::default();
+        set_wsl_origin(None);
+    }
+
+    pub async fn fetch(&mut self, since_ms: i64) -> anyhow::Result<Vec<Agent>> {
+        let userdata = home().join("userdata");
+        let database = userdata.join("statev2.sqlite");
+        if !database.exists() {
+            self.stop();
+            return Ok(Vec::new());
+        }
+        let online = server_online(&userdata).await;
+        let mut agents = tauri::async_runtime::spawn_blocking(move || {
+            let connection = Connection::open_with_flags(database, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+            connection.busy_timeout(BUSY_TIMEOUT)?;
+            read_threads(&connection, since_ms, online)
+        })
+        .await??;
+        agents.extend(self.wsl_threads(&userdata, since_ms, online).await);
+        Ok(agents)
+    }
+
+    async fn wsl_threads(&mut self, userdata: &Path, since_ms: i64, online: bool) -> Vec<Agent> {
+        let settings = online.then(|| std::fs::read_to_string(userdata.join("desktop-settings.json")).ok()).flatten();
+        let Some(distro) = settings.as_deref().and_then(wsl_distro) else {
+            self.stop();
+            return Vec::new();
+        };
+        if self.retry_at.is_some_and(|at| Instant::now() < at) {
+            return Vec::new();
+        }
+        match self.ask_wsl(&distro, since_ms).await {
+            Ok(WslReply { environment, online, rows }) => {
+                self.failures = 0;
+                self.retry_at = None;
+                self.wsl = rows.into_iter().filter_map(|thread| to_agent(thread, online)).collect();
+                let threads = self.wsl.iter().map(|agent| agent.id.clone()).collect();
+                set_wsl_origin(Some(WslOrigin { distro, environment, threads }));
+            }
+            Err(_) => {
+                self.helper = None;
+                self.failures += 1;
+                if self.failures >= WSL_FAILURES_TO_CLEAR {
+                    self.wsl.clear();
+                    self.retry_at = Some(Instant::now() + WSL_RETRY);
+                    set_wsl_origin(None);
+                }
+            }
+        }
+        self.wsl.clone()
+    }
+
+    async fn ask_wsl(&mut self, distro: &str, since_ms: i64) -> anyhow::Result<WslReply> {
+        let helper = match self.helper.take().filter(|helper| helper.distro == distro) {
+            Some(helper) => helper,
+            None => WslHelper::start(distro).await?,
+        };
+        self.helper.insert(helper).ask(since_ms).await
+    }
 }
 
 fn send_error(stderr: &str) -> String {
@@ -180,8 +346,17 @@ fn send_error(stderr: &str) -> String {
     }
 }
 
+fn send_command(id: &str) -> Command {
+    let Some((distro, _)) = wsl_origin(id) else {
+        return Command::new(home().join("bin").join("t3.cmd"));
+    };
+    let mut command = wsl_command(&distro);
+    command.args(["--cd", "~", "-e", WSL_CLI]);
+    command
+}
+
 async fn run_send(id: &str, text: &str) -> anyhow::Result<std::process::Output> {
-    let mut command = tokio::process::Command::new(home().join("bin").join("t3.cmd"));
+    let mut command = send_command(id);
     command
         .args(["thread", "send", "--json", id, "-"])
         .stdin(Stdio::piped())
@@ -212,7 +387,10 @@ fn thread_link(environment: &str, id: &str) -> Option<String> {
 }
 
 pub fn link(id: &str) -> Option<String> {
-    let environment = std::fs::read_to_string(home().join("userdata").join("environment-id")).ok()?;
+    let environment = match wsl_origin(id) {
+        Some((_, environment)) => environment,
+        None => std::fs::read_to_string(home().join("userdata").join("environment-id")).ok()?,
+    };
     thread_link(&environment, id)
 }
 
@@ -466,10 +644,56 @@ mod tests {
         assert_eq!(thread_link("", "a"), None);
     }
 
+    #[test]
+    fn wsl_backend_from_desktop_settings() {
+        assert_eq!(wsl_distro(r#"{"wslBackendEnabled":true,"wslDistro":"FedoraLinux-44"}"#).as_deref(), Some("FedoraLinux-44"));
+        assert_eq!(wsl_distro(r#"{"wslBackendEnabled":true}"#).as_deref(), Some(""));
+        assert_eq!(wsl_distro(r#"{"wslBackendEnabled":false,"wslDistro":"Ubuntu"}"#), None);
+        assert_eq!(wsl_distro("{}"), None);
+        assert_eq!(wsl_distro("nope"), None);
+    }
+
+    #[test]
+    fn wsl_reply_becomes_agents() {
+        let reply: WslReply = serde_json::from_str(
+            r#"{"environment":"env-wsl","online":true,"rows":[
+                {"id":"a","title":"Login","project":"site","branch":"main","status":"running","started_ms":5,"completed_ms":null,"seen":0,"last_message":"Mexendo","requests":"[]","card_ms":null},
+                {"id":"b","title":"Antiga","project":"site","branch":"","status":"completed","started_ms":5,"completed_ms":9,"seen":1,"last_message":"","requests":"[]","card_ms":null}
+            ]}"#,
+        )
+        .unwrap();
+        assert_eq!(reply.environment, "env-wsl");
+        let online = reply.online;
+        let agents: Vec<Agent> = reply.rows.into_iter().filter_map(|thread| to_agent(thread, online)).collect();
+        assert_eq!(agents.len(), 1);
+        assert_eq!((agents[0].id.as_str(), agents[0].state, agents[0].repo.as_str(), agents[0].updated_at_ms), ("a", ChipState::Working, "site", 5));
+        assert!(serde_json::from_str::<WslReply>(r#"{"error":"unable to open database file"}"#).is_err());
+    }
+
+    #[test]
+    fn wsl_bootstrap_is_one_line() {
+        let bootstrap = wsl_bootstrap();
+        assert!(bootstrap.starts_with("exec(\"SQL = ") && bootstrap.ends_with(")\n"));
+        assert_eq!(bootstrap.matches('\n').count(), 1);
+        assert!(!bootstrap.contains('\r') && bootstrap.is_ascii());
+    }
+
+    #[test]
+    fn wsl_thread_uses_its_own_environment_and_cli() {
+        let origin = WslOrigin { distro: "Fedora".into(), environment: "env-wsl".into(), threads: HashSet::from(["wsl-thread".to_string()]) };
+        set_wsl_origin(Some(origin));
+        assert_eq!(link("wsl-thread").as_deref(), Some("t3code://threads/env-wsl/wsl-thread"));
+        let args = |id: &str| -> Vec<String> { send_command(id).as_std().get_args().map(|arg| arg.to_string_lossy().into_owned()).collect() };
+        assert_eq!(args("wsl-thread"), ["-d", "Fedora", "--cd", "~", "-e", WSL_CLI]);
+        assert!(args("windows-thread").is_empty());
+        set_wsl_origin(None);
+        assert_eq!(wsl_origin("wsl-thread"), None);
+    }
+
     #[tokio::test]
     #[ignore]
     async fn live_fetch_threads() {
-        let agents = fetch(0).await.unwrap();
+        let agents = Reader::default().fetch(0).await.unwrap();
         for agent in &agents {
             println!("{:?} {} | {} | {}", agent.state, agent.title, agent.repo, agent.workspace);
         }
