@@ -1,3 +1,4 @@
+import { texts } from "./i18n";
 export type TrayKind = "folder" | "image" | "video" | "audio" | "document" | "archive" | "other";
 
 export interface TrayItem {
@@ -20,7 +21,7 @@ export const kindIcons: Record<TrayKind, string> = {
 
 export function renderTrayCount(el: HTMLElement, count: number) {
   el.hidden = false;
-  el.title = count === 0 ? "Solte arquivos aqui pra guardar" : count === 1 ? "1 arquivo na bandeja" : `${count} arquivos na bandeja`;
+  el.title = count === 0 ? texts().trayDropHint : texts().trayCount(count);
   el.querySelector(".num")!.textContent = count === 0 ? "" : String(count);
 }
 
@@ -41,7 +42,7 @@ export function trayRow(item: TrayItem): HTMLElement {
   text.append(name, folder);
   const remove = document.createElement("button");
   remove.className = "tray-remove";
-  remove.setAttribute("aria-label", "Tirar da bandeja");
+  remove.setAttribute("aria-label", texts().trayRemove);
   remove.textContent = "×";
   row.append(text, remove);
   return row;

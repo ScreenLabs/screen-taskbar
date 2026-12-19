@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { Chip, ChipState, OVERDUE_MS, Show, ago, applyOrder, applyShow, formatClock, formatMemory, formatRate, indicator, moveItem, orcaTexts, panelSections, rowTime, truncate } from "./render";
+import { afterEach, describe, expect, it } from "vitest";
+import { setLang } from "./i18n";
+import { Chip, ChipState, OVERDUE_MS, Show, ago, applyOrder, applyShow, chipTitle, formatClock, formatMemory, formatOnline, formatRate, indicator, moveItem, orcaTexts, panelSections, rowTime, truncate } from "./render";
 
 function chip(state: ChipState, updatedAtMs: number, id = `${state}-${updatedAtMs}`): Chip {
   return {
@@ -162,5 +163,50 @@ describe("moveItem", () => {
     expect(moveItem(list, 3, 0)).toEqual(["d", "a", "b", "c"]);
     expect(moveItem(list, 1, 1)).toEqual(list);
     expect(list).toEqual(["a", "b", "c", "d"]);
+  });
+});
+
+describe("English", () => {
+  afterEach(() => {
+    setLang("pt");
+  });
+
+  it("times", () => {
+    setLang("en");
+    expect(ago(59_000, 0)).toBe("now");
+    expect(ago(60 * 60_000, 0)).toBe("1 h");
+    expect(rowTime(chip("waiting", NOW - 30_000), NOW)).toBe("now");
+    expect(rowTime(chip("waiting", NOW - 12 * 60_000), NOW)).toBe("waiting 12 min");
+    expect(rowTime(chip("working", NOW - 12 * 60_000), NOW)).toBe("12 min");
+    expect(rowTime({ ...chip("done", NOW), failed: true }, NOW)).toBe("failed just now");
+    expect(rowTime({ ...chip("done", NOW - 5 * 60_000), failed: true }, NOW)).toBe("failed 5 min ago");
+  });
+
+  it("counters", () => {
+    setLang("en");
+    expect(orcaTexts({ waiting: 1, working: 7, done: 2, overdue: false }, false)).toEqual({ waiting: "1 waiting for you", working: "7 running", done: "2 finished" });
+    expect(orcaTexts({ waiting: 0, working: 0, done: 1, overdue: false }, false).done).toBe("1 finished");
+  });
+
+  it("sections and numbers", () => {
+    setLang("en");
+    expect(panelSections([chip("waiting", NOW), chip("working", NOW), chip("done", NOW)]).map((s) => s.title)).toEqual(["Waiting for you", "Running", "Finished"]);
+    expect(formatMemory(1536)).toBe("1.5 GB");
+    expect(formatRate(1.5 * 1024 * 1024, false)).toBe("1.5 MB/s");
+    expect(formatRate(1.5 * 1024 * 1024, true)).toBe("1.5");
+    expect(formatOnline(1234)).toBe("1,234");
+  });
+});
+
+describe("chipTitle", () => {
+  afterEach(() => {
+    setLang("pt");
+  });
+
+  it("names untitled chats in the current language", () => {
+    expect(chipTitle({ ...chip("working", NOW), title: "  " })).toBe("Sem título");
+    setLang("en");
+    expect(chipTitle({ ...chip("working", NOW), title: "" })).toBe("Untitled");
+    expect(chipTitle({ ...chip("working", NOW), title: " Loja " })).toBe("Loja");
   });
 });

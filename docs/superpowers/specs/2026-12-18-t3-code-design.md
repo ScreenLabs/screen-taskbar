@@ -29,6 +29,15 @@ The requester runs agents in T3 Code and wants its threads in the same taskbar s
 - No T3 installed means no T3 rows and no errors. Orca missing must not affect T3.
 - Reply text goes through stdin, never through the `.cmd` command line.
 
+## WSL backend (added 2026-12-19)
+
+With "WSL backend" on, T3 runs a second server inside the distro, with its own data directory (`~/.t3`), database, port and environment id. Its threads are not in the Windows database.
+
+- The WSL database cannot be opened from Windows: it is in WAL mode and locking fails over `\\wsl.localhost`. The same query runs inside the distro instead, through one helper process (`wsl.exe -d <distro> -e python3`, script in `src-tauri/src/t3_wsl.py`) that stays alive and answers one line per poll.
+- The helper runs only while the Windows T3 server is reachable and `desktop-settings.json` has `wslBackendEnabled`. The taskbar never starts the distro by itself, and stops the helper when T3 closes so the distro can shut down. WSL rows disappear while T3 is closed.
+- A WSL read that fails keeps the last rows; after three failures in a row they disappear and the next attempt waits a minute. Windows rows are not affected. A distro without `python3` shows no WSL rows.
+- Links use the WSL environment id. Replies go through the `t3` inside the distro (`~/.t3/wsl-runtime/current/t3`).
+
 ## Non-goals
 
 Threads from linked T3 environments on other machines, starting threads, approving permissions from the panel.

@@ -26,6 +26,8 @@ pub struct Config {
     pub show: Show,
     #[serde(deserialize_with = "lenient_accent")]
     pub accent: String,
+    #[serde(deserialize_with = "lenient_language")]
+    pub language: Language,
 }
 
 pub const ACCENTS: [&str; 9] = ["padrao", "azul", "verde", "roxo", "rosa", "laranja", "vermelho", "ciano", "amarelo"];
@@ -74,6 +76,30 @@ pub enum Monitors {
     #[default]
     All,
     Primary,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    #[default]
+    Auto,
+    Pt,
+    En,
+}
+
+pub fn parse_language(value: &str) -> Language {
+    match value.trim().to_lowercase().as_str() {
+        "pt" => Language::Pt,
+        "en" => Language::En,
+        _ => Language::Auto,
+    }
+}
+
+fn lenient_language<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Language, D::Error> {
+    Ok(match RawAccent::deserialize(deserializer)? {
+        RawAccent::Name(name) => parse_language(&name),
+        RawAccent::Other(_) => Language::Auto,
+    })
 }
 
 fn lenient_order<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<Widget>, D::Error> {
@@ -153,6 +179,7 @@ impl Default for Config {
             visualizer: true,
             show: Show::default(),
             accent: ACCENTS[0].to_string(),
+            language: Language::Auto,
         }
     }
 }
@@ -394,6 +421,52 @@ mod tests {
         let config = load(&path);
         assert_eq!(config.accent, "padrao");
         assert!(config.compact);
+    }
+
+    #[test]
+    fn language_defaults_to_auto() {
+        assert_eq!(Config::default().language, Language::Auto);
+        let path = temp_file("config.toml");
+        fs::write(&path, "compact = true\n").unwrap();
+        assert_eq!(load(&path).language, Language::Auto);
+    }
+
+    #[test]
+    fn language_round_trips() {
+        let path = temp_file("config.toml");
+        let mut config = Config::default();
+        config.language = Language::En;
+        save(&path, &config).unwrap();
+        assert!(fs::read_to_string(&path).unwrap().contains("language = \"en\""));
+        assert_eq!(load(&path).language, Language::En);
+    }
+
+    #[test]
+    fn language_is_read_leniently() {
+        let path = temp_file("config.toml");
+        fs::write(&path, "language = \" PT \"\n").unwrap();
+        assert_eq!(load(&path).language, Language::Pt);
+    }
+
+    #[test]
+    fn unknown_language_keeps_other_settings() {
+        let path = temp_file("config.toml");
+        fs::write(&path, "language = \"es\"\ncompact = true\n").unwrap();
+        let config = load(&path);
+        assert_eq!(config.language, Language::Auto);
+        assert!(config.compact);
+        fs::write(&path, "language = 3\naccent = \"roxo\"\n").unwrap();
+        let config = load(&path);
+        assert_eq!(config.language, Language::Auto);
+        assert_eq!(config.accent, "roxo");
+    }
+
+    #[test]
+    fn language_arrives_from_the_panel_as_json() {
+        let mut value = serde_json::to_value(Config::default()).unwrap();
+        assert_eq!(value["language"], "auto");
+        value["language"] = "pt".into();
+        assert_eq!(serde_json::from_value::<Config>(value).unwrap().language, Language::Pt);
     }
 
     #[test]

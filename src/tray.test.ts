@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { setLang, tables } from "./i18n";
 import { renderTrayCount, trayRow } from "./tray";
 import { dropOrder } from "./render";
 
@@ -32,5 +33,27 @@ describe("dropOrder", () => {
 
   it("keeps OBS on the bar until almost everything else is gone", () => {
     expect(dropOrder.indexOf("#obs")).toBeGreaterThan(dropOrder.indexOf("#cpu-meter"));
+  });
+});
+
+describe("tray in English", () => {
+  afterEach(() => {
+    setLang("pt");
+  });
+
+  it("tooltip, remove button and the widget name follow the language", () => {
+    setLang("en");
+    const el = document.createElement("button");
+    el.innerHTML = '<span class="num"></span>';
+    renderTrayCount(el, 0);
+    expect(el.title).toBe("Drop files here to keep them");
+    renderTrayCount(el, 1);
+    expect(el.title).toBe("1 file in the tray");
+    renderTrayCount(el, 3);
+    expect(el.title).toBe("3 files in the tray");
+    const row = trayRow({ path: "C:\\a\\b.png", name: "b.png", folder: "C:\\a", isDir: false, kind: "image" });
+    expect(row.querySelector(".tray-remove")!.getAttribute("aria-label")).toBe("Remove from the tray");
+    expect([tables.en.widgets.tray, tables.en.chips.tray, tables.pt.widgets.tray]).toEqual(["Tray", "Tray", "Bandeja"]);
+    expect(tables.en.visualizer).toBe("Bars that move with the music");
   });
 });

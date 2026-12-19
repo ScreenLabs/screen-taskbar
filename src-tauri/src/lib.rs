@@ -4,6 +4,7 @@ mod filedrop;
 mod focus;
 mod island;
 mod gpu;
+mod i18n;
 mod legacy;
 mod loopback;
 mod mcping;
@@ -20,7 +21,7 @@ mod update;
 mod t3;
 mod tray;
 
-use agents::{Agent, Chip, ChipState, Notice, Source};
+use agents::{Agent, Chip, ChipState, Notice, ReplyError, Source};
 use config::{Config, Show, Widget};
 use mcping::ScreenStatus;
 use panel::PanelKind;
@@ -69,10 +70,18 @@ struct BarSettings {
     compact: bool,
     accent: String,
     visualizer: bool,
+    lang: i18n::Lang,
 }
 
 fn bar_settings(config: &Config) -> BarSettings {
-    BarSettings { show: config.show, order: config.order.clone(), compact: config.compact, accent: config.accent.clone(), visualizer: config.visualizer }
+    BarSettings {
+        show: config.show,
+        order: config.order.clone(),
+        compact: config.compact,
+        accent: config.accent.clone(),
+        visualizer: config.visualizer,
+        lang: i18n::current(config.language),
+    }
 }
 
 #[derive(Default)]
@@ -172,7 +181,8 @@ fn offer_update(app: &AppHandle, update: tauri_plugin_updater::Update) -> String
     state.snapshot.lock().unwrap().update = Some(offer.clone());
     let _ = app.emit("update", Some(offer));
     if fresh {
-        announce(app, vec![island::update_island(&version)], settings(app).notify_sound);
+        let config = settings(app);
+        announce(app, vec![island::update_island(i18n::current(config.language), &version)], config.notify_sound);
     }
     version
 }
@@ -205,13 +215,15 @@ fn install_update(app: AppHandle) {
     install_pending(&app);
 }
 
+const UPDATE_CHECK_FAILED: &str = "update_check_failed";
+
 #[tauri::command]
 async fn check_update(app: AppHandle) -> Result<Option<String>, String> {
-    let updater = app.updater().map_err(|_| "Não consegui procurar atualização".to_string())?;
+    let updater = app.updater().map_err(|_| UPDATE_CHECK_FAILED.to_string())?;
     match updater.check().await {
         Ok(Some(update)) => Ok(Some(offer_update(&app, update))),
         Ok(None) => Ok(None),
-        Err(_) => Err("Não consegui procurar atualização".into()),
+        Err(_) => Err(UPDATE_CHECK_FAILED.into()),
     }
 }
 
@@ -316,7 +328,10 @@ fn start_obs(app: &AppHandle) {
                 let _ = handle.emit("obs", status);
             }
             drop(snapshot);
-            announce(&handle, island::obs_islands(previous.as_ref(), status.as_ref()), settings(&handle).notify_sound);
+            if previous != status {
+                let config = settings(&handle);
+                announce(&handle, island::obs_islands(i18n::current(config.language), previous.as_ref(), status.as_ref()), config.notify_sound);
+            }
             std::thread::sleep(obs::poll_delay(open));
         }
     });
@@ -435,13 +450,14 @@ const MENU_QUIT: &str = "quit";
 #[tauri::command]
 fn show_menu(app: AppHandle, window: WebviewWindow, anchor_x: f64) -> Result<(), String> {
     use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+    let lang = i18n::current(settings(&app).language);
     let build = || -> tauri::Result<Menu<tauri::Wry>> {
         Menu::with_items(
             &app,
             &[
-                &MenuItem::with_id(&app, MENU_SETTINGS, "Configurações…", true, None::<&str>)?,
+                &MenuItem::with_id(&app, MENU_SETTINGS, i18n::menu_settings(lang), true, None::<&str>)?,
                 &PredefinedMenuItem::separator(&app)?,
-                &MenuItem::with_id(&app, MENU_QUIT, "Sair", true, None::<&str>)?,
+                &MenuItem::with_id(&app, MENU_QUIT, i18n::menu_quit(lang), true, None::<&str>)?,
             ],
         )
     };
@@ -656,10 +672,10 @@ fn open_orca(config: &Config) {
 }
 
 #[tauri::command]
-async fn reply(source: Source, id: String, text: String, config: tauri::State<'_, Config>) -> Result<(), String> {
+async fn reply(source: Source, id: String, text: String, config: tauri::State<'_, Config>) -> Result<(), ReplyError> {
     let text = text.trim();
     if text.is_empty() {
-        return Err("Escreva uma resposta".into());
+        return Err(ReplyError::Empty);
     }
     match source {
         Source::Orca => orca::send_reply(&orca::resolve_cli(config.orca_cli.as_deref()), &id, text).await,
@@ -668,7 +684,11 @@ async fn reply(source: Source, id: String, text: String, config: tauri::State<'_
 }
 
 fn notify(app: &AppHandle, notices: Vec<Notice>, sound: bool) {
-    announce(app, notices.iter().map(island::from_notice).collect(), sound);
+    if notices.is_empty() {
+        return;
+    }
+    let lang = i18n::current(settings(app).language);
+    announce(app, notices.iter().map(|notice| island::from_notice(lang, notice)).collect(), sound);
 }
 
 fn announce(app: &AppHandle, islands: Vec<island::Island>, sound: bool) {
@@ -714,14 +734,16 @@ fn start_t3_poller(app: &AppHandle, config: Config) {
     tauri::async_runtime::spawn(async move {
         let mut previous: Option<Vec<Agent>> = None;
         let mut failures = 0;
+        let mut reader = t3::Reader::default();
         loop {
             let current = settings(&handle);
             if !current.show.source_on(Source::T3) {
                 previous = None;
+                reader.stop();
                 tokio::time::sleep(interval).await;
                 continue;
             }
-            match t3::fetch(now_ms() - lookback_ms).await {
+            match reader.fetch(now_ms() - lookback_ms).await {
                 Ok(agents) => {
                     failures = 0;
                     let notices = agents::transitions(previous.as_deref(), &agents);
@@ -1058,5 +1080,16 @@ mod tests {
         let bar = bar_settings(&config);
         assert!(bar.compact && !bar.show.gpu);
         assert_eq!(bar.order, config::Widget::ALL.to_vec());
+    }
+
+    #[test]
+    fn bar_settings_carry_the_chosen_language() {
+        let mut config = Config::default();
+        config.language = config::Language::Pt;
+        assert_eq!(bar_settings(&config).lang, i18n::Lang::Pt);
+        config.language = config::Language::En;
+        assert_eq!(serde_json::to_value(bar_settings(&config)).unwrap()["lang"], "en");
+        config.language = config::Language::Auto;
+        assert_eq!(bar_settings(&config).lang, i18n::system());
     }
 }
