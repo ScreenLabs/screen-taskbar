@@ -3,6 +3,7 @@ mod config;
 mod focus;
 mod gpu;
 mod mcping;
+mod mic;
 mod network;
 mod media;
 mod orca;
@@ -37,6 +38,7 @@ struct Snapshot {
     media: Option<media::MediaInfo>,
     settings: BarSettings,
     update: Option<String>,
+    mic: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -218,12 +220,32 @@ fn start_updater(app: &AppHandle) {
     });
 }
 
+fn publish_mic(app: &AppHandle, muted: Option<bool>) {
+    let state = app.state::<State>();
+    let mut snapshot = state.snapshot.lock().unwrap();
+    if snapshot.mic != muted {
+        snapshot.mic = muted;
+        let _ = app.emit("mic", muted);
+    }
+}
+
+#[tauri::command]
+async fn toggle_mic(app: AppHandle) -> Option<bool> {
+    let muted = tauri::async_runtime::spawn_blocking(mic::toggle).await.ok().flatten();
+    if muted.is_some() {
+        publish_mic(&app, muted);
+    }
+    muted
+}
+
 fn start_media(app: &AppHandle) {
     let handle = app.clone();
     std::thread::spawn(move || {
         let mut last: Option<media::MediaInfo> = None;
         loop {
-            let shown = settings(&handle).show.media;
+            let show = settings(&handle).show;
+            publish_mic(&handle, if show.mic { mic::muted() } else { None });
+            let shown = show.media;
             let now = if shown { media::current() } else { None };
             let media_open = handle.state::<State>().panel.lock().unwrap().kind == Some(PanelKind::Media);
             if media_open {
@@ -727,7 +749,7 @@ pub fn run() {
         })
         .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
         .manage(config.clone())
-        .invoke_handler(tauri::generate_handler![snapshot, open_chat, reply, toggle_panel, panel_height, hide_panel, media_control, show_menu, panel_kind, media_art, media_volume, get_settings, set_settings, install_update, check_update])
+        .invoke_handler(tauri::generate_handler![snapshot, open_chat, reply, toggle_panel, panel_height, hide_panel, media_control, show_menu, panel_kind, media_art, media_volume, get_settings, set_settings, install_update, check_update, toggle_mic])
         .setup(move |app| {
             apply_autostart(app.handle(), config.autostart);
             start_pollers(app.handle(), config.clone());

@@ -272,3 +272,34 @@ body.compact #orca-done .text {
   cursor: default;
   opacity: 0.7;
 }
+
+.mic-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.mic-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.mic-btn .mic-off,
+.mic-btn.muted .mic-on {
+  display: none;
+}
+
+.mic-btn.muted {
+  color: #ff5d5d;
+}
+
+.mic-btn.muted .mic-off {
+  display: block;
+}

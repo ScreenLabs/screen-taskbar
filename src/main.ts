@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { BarSettings, Chip, MediaInfo, ScreenStatus, SystemStats, applyFit, applySettings, renderMedia, renderOrca, renderScreen, renderSystem } from "./render";
+import { BarSettings, Chip, MediaInfo, ScreenStatus, SystemStats, applyFit, applySettings, renderMedia, renderMic, renderOrca, renderScreen, renderSystem } from "./render";
 
 interface Snapshot {
   system: SystemStats | null;
@@ -9,12 +9,14 @@ interface Snapshot {
   media: MediaInfo | null;
   settings: BarSettings;
   update: string | null;
+  mic: boolean | null;
 }
 
 const root = document.getElementById("widgets")!;
 const orcaEl = document.getElementById("orca")!;
 const screenEl = document.getElementById("screen")!;
 const mediaEl = document.getElementById("media")!;
+const micEl = document.getElementById("mic")!;
 
 function demoChips(): Chip[] {
   const states: Chip["state"][] = ["waiting", "waiting", "waiting", "working", "working", "working", "working", "working", "done", "done"];
@@ -94,6 +96,16 @@ async function start() {
   await listen<string | null>("update", (e) => showUpdate(e.payload));
   await listen<string>("update-installing", (e) => showInstalling(e.payload));
   renderMedia(mediaEl, snapshot.media);
+  renderMic(micEl, snapshot.mic);
+  await listen<boolean | null>("mic", (e) => {
+    renderMic(micEl, e.payload);
+    fit();
+  });
+  micEl.addEventListener("click", () =>
+    invoke<boolean | null>("toggle_mic").then((muted) => {
+      if (muted !== null) renderMic(micEl, muted);
+    }),
+  );
   showChips(demo ? demoChips() : snapshot.chips);
 
   await listen<SystemStats>("system", (e) => showStats(e.payload));

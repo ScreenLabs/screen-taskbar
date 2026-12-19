@@ -324,6 +324,13 @@ function updateLeads(orca: HTMLElement) {
   });
 }
 
+export function renderMic(el: HTMLElement, muted: boolean | null) {
+  el.hidden = muted === null;
+  el.classList.toggle("muted", muted === true);
+  el.title = muted ? "Microfone mutado. Clique pra desmutar." : "Microfone ligado. Clique pra mutar.";
+  el.setAttribute("aria-label", el.title);
+}
+
 export function renderScreen(root: HTMLElement, status: ScreenStatus) {
   root.classList.toggle("stale", status.stale);
   const icon = root.querySelector<HTMLImageElement>("#screen-icon")!;
@@ -353,7 +360,7 @@ export function renderSystem(root: HTMLElement, stats: SystemStats, compact = fa
   }
 }
 
-const dropOrder = ["#orca-done", "#media-title", "#net", "#online-word", "#gpu-meter", "#orca-working", "#media", "#ram-meter", "#cpu-meter"];
+const dropOrder = ["#orca-done", "#media-title", "#net", "#obs", "#online-word", "#gpu-meter", "#mic", "#orca-working", "#media", "#ram-meter", "#cpu-meter"];
 
 function lastVisiblePart(el: HTMLElement): boolean {
   const pill = el.closest("#orca-pill");
