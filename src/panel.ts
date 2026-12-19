@@ -389,26 +389,23 @@ function miniBar(current: Config): HTMLElement {
       event.preventDefault();
       save({ ...current, order: moveItem(current.order, from, to) });
     });
-    chip.addEventListener("click", (event) => {
-      if (chip.dataset.dragged) {
-        delete chip.dataset.dragged;
-        return;
-      }
-      if (event.detail === 0 || chip.dataset.pressed) save({ ...current, show: toggleWidget(current.show, widget) });
-      delete chip.dataset.pressed;
+    chip.addEventListener("click", () => {
+      if (performance.now() < suppressClickUntil) return;
+      save({ ...current, show: toggleWidget(current.show, widget) });
     });
     bar.append(chip);
   }
   return bar;
 }
 
+let suppressClickUntil = 0;
+
 function startDrag(event: PointerEvent, bar: HTMLElement, chip: HTMLElement, current: Config) {
   if (event.button !== 0) return;
+  event.preventDefault();
   const startX = event.clientX;
   const startY = event.clientY;
   let dragging = false;
-  chip.dataset.pressed = "1";
-  chip.setPointerCapture(event.pointerId);
   const move = (moveEvent: PointerEvent) => {
     if (!dragging && Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) < DRAG_THRESHOLD) return;
     if (!dragging) {
@@ -423,16 +420,16 @@ function startDrag(event: PointerEvent, bar: HTMLElement, chip: HTMLElement, cur
     });
     if (!target) return;
     const box = target.getBoundingClientRect();
-    if (moveEvent.clientX < box.left + box.width / 2) bar.insertBefore(chip, target);
-    else bar.insertBefore(chip, target.nextSibling);
+    const after = moveEvent.clientX >= box.left + box.width / 2;
+    const anchor = after ? target.nextSibling : target;
+    if (anchor !== chip && chip.nextSibling !== anchor) bar.insertBefore(chip, anchor);
   };
   const end = () => {
-    chip.removeEventListener("pointermove", move);
-    chip.removeEventListener("pointerup", end);
-    chip.removeEventListener("pointercancel", end);
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", end);
+    window.removeEventListener("pointercancel", end);
     if (!dragging) return;
-    chip.dataset.dragged = "1";
-    delete chip.dataset.pressed;
+    suppressClickUntil = performance.now() + 300;
     chip.classList.remove("dragging");
     bar.classList.remove("sorting");
     const order = Array.from(bar.children).map((child) => (child as HTMLElement).dataset.widget as Widget);
@@ -440,9 +437,9 @@ function startDrag(event: PointerEvent, bar: HTMLElement, chip: HTMLElement, cur
     const to = order.indexOf(chip.dataset.widget as Widget);
     if (from !== to) save({ ...current, order: moveItem(current.order, from, to) });
   };
-  chip.addEventListener("pointermove", move);
-  chip.addEventListener("pointerup", end);
-  chip.addEventListener("pointercancel", end);
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", end);
+  window.addEventListener("pointercancel", end);
 }
 
 function chatPills(current: Config): HTMLElement {
