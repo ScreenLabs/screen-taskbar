@@ -263,7 +263,8 @@ fn start_obs(app: &AppHandle) {
         let mut last_try: Option<std::time::Instant> = None;
         let mut issue = obs::ObsIssue::Unreachable;
         loop {
-            let status = if !settings(&handle).show.obs || obs::running().is_none() {
+            let open = settings(&handle).show.obs && obs::alive(client.is_some(), || obs::running().is_some());
+            let status = if !open {
                 client = None;
                 last_try = None;
                 None
@@ -301,7 +302,7 @@ fn start_obs(app: &AppHandle) {
                 let _ = handle.emit("obs", status);
             }
             drop(snapshot);
-            std::thread::sleep(Duration::from_secs(1));
+            std::thread::sleep(obs::poll_delay(open));
         }
     });
 }

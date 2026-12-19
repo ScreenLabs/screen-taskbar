@@ -94,6 +94,14 @@ pub fn output(data: &Value) -> (bool, u64) {
     (active, duration)
 }
 
+pub fn alive(connected: bool, scan: impl FnOnce() -> bool) -> bool {
+    connected || scan()
+}
+
+pub fn poll_delay(open: bool) -> std::time::Duration {
+    std::time::Duration::from_secs(if open { 1 } else { 3 })
+}
+
 pub fn running() -> Option<u32> {
     unsafe {
         let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
@@ -196,6 +204,24 @@ impl ObsClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn connected_obs_skips_the_process_scan() {
+        let mut scans = 0;
+        assert!(alive(true, || {
+            scans += 1;
+            false
+        }));
+        assert_eq!(scans, 0);
+        assert!(alive(false, || true));
+        assert!(!alive(false, || false));
+    }
+
+    #[test]
+    fn checks_slower_while_obs_is_closed() {
+        assert_eq!(poll_delay(true), std::time::Duration::from_secs(1));
+        assert_eq!(poll_delay(false), std::time::Duration::from_secs(3));
+    }
 
     #[test]
     fn auth_matches_reference() {
