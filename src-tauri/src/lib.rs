@@ -14,6 +14,7 @@ mod network;
 mod obs;
 mod media;
 mod orca;
+mod parts;
 mod panel;
 mod placement;
 mod spectrum;
@@ -68,7 +69,7 @@ fn update_offer(version: &str, body: Option<&str>) -> UpdateOffer {
 struct BarSettings {
     show: Show,
     order: Vec<Widget>,
-    compact: bool,
+    parts: std::collections::BTreeMap<String, bool>,
     accent: String,
     visualizer: bool,
     lang: i18n::Lang,
@@ -78,7 +79,7 @@ fn bar_settings(config: &Config) -> BarSettings {
     BarSettings {
         show: config.show,
         order: config.order.clone(),
-        compact: config.compact,
+        parts: parts::merged(&config.parts),
         accent: config.accent.clone(),
         visualizer: config.visualizer,
         lang: i18n::current(config.language),
@@ -519,6 +520,7 @@ fn set_settings(app: AppHandle, config: Config) -> Config {
     let mut config = config;
     config.order = config::normalize_order(&config.order);
     config.accent = config::normalize_accent(&config.accent);
+    config.parts = parts::clean(&config.parts);
     let previous = {
         let state = app.state::<State>();
         let mut stored = state.settings.lock().unwrap();
@@ -1107,12 +1109,13 @@ mod tests {
     }
 
     #[test]
-    fn bar_settings_carries_order_and_compact() {
+    fn bar_settings_carries_order_and_parts() {
         let mut config = Config::default();
-        config.compact = true;
+        config.parts = [("screen.word".to_string(), false)].into_iter().collect();
         config.show.gpu = false;
         let bar = bar_settings(&config);
-        assert!(bar.compact && !bar.show.gpu);
+        assert!(!bar.parts["screen.word"] && !bar.show.gpu);
+        assert_eq!(bar.parts.len(), 26);
         assert_eq!(bar.order, config::Widget::ALL.to_vec());
     }
 

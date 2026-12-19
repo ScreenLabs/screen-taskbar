@@ -1,5 +1,6 @@
 use crate::agents::Source;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -18,7 +19,8 @@ pub struct Config {
     pub notify_done: bool,
     pub notify_sound: bool,
     pub autostart: bool,
-    pub compact: bool,
+    #[serde(skip_serializing)]
+    pub compact: Option<bool>,
     pub monitors: Monitors,
     #[serde(deserialize_with = "lenient_order")]
     pub order: Vec<Widget>,
@@ -28,6 +30,35 @@ pub struct Config {
     pub accent: String,
     #[serde(deserialize_with = "lenient_language")]
     pub language: Language,
+    #[serde(deserialize_with = "lenient_parts")]
+    pub parts: BTreeMap<String, bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RawBool {
+    Bool(bool),
+    Other(serde::de::IgnoredAny),
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RawParts {
+    Table(BTreeMap<String, RawBool>),
+    Other(serde::de::IgnoredAny),
+}
+
+fn lenient_parts<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<BTreeMap<String, bool>, D::Error> {
+    Ok(match RawParts::deserialize(deserializer)? {
+        RawParts::Table(table) => table
+            .into_iter()
+            .filter_map(|(id, value)| match value {
+                RawBool::Bool(on) => Some((id, on)),
+                RawBool::Other(_) => None,
+            })
+            .collect(),
+        RawParts::Other(_) => BTreeMap::new(),
+    })
 }
 
 pub const ACCENTS: [&str; 9] = ["padrao", "azul", "verde", "roxo", "rosa", "laranja", "vermelho", "ciano", "amarelo"];
@@ -123,6 +154,10 @@ fn migrate(mut config: Config) -> Config {
         config.notify_done = false;
     }
     config.order = normalize_order(&config.order);
+    if config.compact.take() == Some(true) && config.parts.is_empty() {
+        config.parts = crate::parts::from_compact();
+    }
+    config.parts = crate::parts::clean(&config.parts);
     config
 }
 
@@ -173,13 +208,14 @@ impl Default for Config {
             notify_done: true,
             notify_sound: false,
             autostart: true,
-            compact: false,
+            compact: None,
             monitors: Monitors::All,
             order: Widget::ALL.to_vec(),
             visualizer: true,
             show: Show::default(),
             accent: ACCENTS[0].to_string(),
             language: Language::Auto,
+            parts: BTreeMap::new(),
         }
     }
 }
@@ -235,6 +271,35 @@ pub fn save(path: &Path, config: &Config) -> anyhow::Result<()> {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn compact_becomes_parts() {
+        let path = temp_file("config.toml");
+        fs::write(&path, "compact = true\n").unwrap();
+        let config = load(&path);
+        assert_eq!(config.parts, crate::parts::from_compact());
+        assert_eq!(config.compact, None);
+    }
+
+    #[test]
+    fn saved_config_drops_compact() {
+        let path = temp_file("config.toml");
+        fs::write(&path, "compact = true\n").unwrap();
+        let config = load(&path);
+        save(&path, &config).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(!text.contains("compact"));
+        assert_eq!(load(&path).parts, crate::parts::from_compact());
+    }
+
+    #[test]
+    fn parts_survive_bad_values() {
+        let path = temp_file("config.toml");
+        fs::write(&path, "accent = \"roxo\"\n[parts]\n\"screen.word\" = false\n\"cpu\" = 3\nbogus = false\n").unwrap();
+        let config = load(&path);
+        assert_eq!(config.parts, [("screen.word".to_string(), false)].into_iter().collect());
+        assert_eq!(config.accent, "roxo");
+    }
 
     fn temp_file(name: &str) -> PathBuf {
         let dir = tempfile::tempdir().unwrap().keep();
@@ -306,7 +371,7 @@ mod tests {
         let config = Config::default();
         assert_eq!(config.order, Widget::ALL.to_vec());
         assert_eq!(config.monitors, Monitors::All);
-        assert!(!config.compact);
+        assert!(config.parts.is_empty() && config.compact.is_none());
         assert!(config.notify_waiting && config.notify_done && !config.notify_sound);
         assert!(config.show.gpu && config.show.network);
     }
@@ -332,7 +397,7 @@ mod tests {
         let path = temp_file("config.toml");
         let mut config = Config::default();
         config.monitors = Monitors::Primary;
-        config.compact = true;
+        config.parts = [("screen.word".to_string(), false)].into_iter().collect();
         config.order = vec![Widget::Network, Widget::Orca, Widget::Screen, Widget::System, Widget::Gpu, Widget::Media, Widget::Obs, Widget::Mic, Widget::Tray];
         save(&path, &config).unwrap();
         assert_eq!(load(&path), config);
@@ -387,7 +452,7 @@ mod tests {
         fs::write(&path, "accent = \"chartreuse\"\ncompact = true\n").unwrap();
         let config = load(&path);
         assert_eq!(config.accent, "padrao");
-        assert!(config.compact);
+        assert_eq!(config.parts, crate::parts::from_compact());
     }
 
     #[test]
@@ -420,7 +485,7 @@ mod tests {
         fs::write(&path, "accent = 3\ncompact = true\n").unwrap();
         let config = load(&path);
         assert_eq!(config.accent, "padrao");
-        assert!(config.compact);
+        assert_eq!(config.parts, crate::parts::from_compact());
     }
 
     #[test]
@@ -454,7 +519,7 @@ mod tests {
         fs::write(&path, "language = \"es\"\ncompact = true\n").unwrap();
         let config = load(&path);
         assert_eq!(config.language, Language::Auto);
-        assert!(config.compact);
+        assert_eq!(config.parts, crate::parts::from_compact());
         fs::write(&path, "language = 3\naccent = \"roxo\"\n").unwrap();
         let config = load(&path);
         assert_eq!(config.language, Language::Auto);
