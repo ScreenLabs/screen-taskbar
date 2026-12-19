@@ -1,4 +1,4 @@
-use crate::agents::{Agent, AgentKind, ChipState, Source};
+use crate::agents::{Agent, AgentKind, ChipState, ReplyError, Source};
 use anyhow::Context;
 use rusqlite::{Connection, OpenFlags, Row};
 use serde::Deserialize;
@@ -334,15 +334,15 @@ impl Reader {
     }
 }
 
-fn send_error(stderr: &str) -> String {
+fn send_error(stderr: &str) -> ReplyError {
     if stderr.contains("not found") {
-        "Thread não encontrada no T3".into()
+        ReplyError::T3UnknownThread
     } else if stderr.contains("No running T3 Code server") {
-        "Abra o T3 Code para responder".into()
+        ReplyError::T3Closed
     } else if stderr.contains("is waiting on") {
-        "Responda no T3".into()
+        ReplyError::T3NeedsApp
     } else {
-        "O T3 recusou a resposta".into()
+        ReplyError::T3Refused
     }
 }
 
@@ -372,11 +372,11 @@ async fn run_send(id: &str, text: &str) -> anyhow::Result<std::process::Output> 
     Ok(tokio::time::timeout(SEND_TIMEOUT, child.wait_with_output()).await??)
 }
 
-pub async fn send_reply(id: &str, text: &str) -> Result<(), String> {
+pub async fn send_reply(id: &str, text: &str) -> Result<(), ReplyError> {
     match run_send(id, text).await {
         Ok(output) if output.status.success() => Ok(()),
         Ok(output) => Err(send_error(&String::from_utf8_lossy(&output.stderr))),
-        Err(_) => Err("Não consegui falar com o T3".into()),
+        Err(_) => Err(ReplyError::T3Unreachable),
     }
 }
 
@@ -629,11 +629,11 @@ mod tests {
     }
 
     #[test]
-    fn send_errors_in_portuguese() {
-        assert_eq!(send_error("The thread was not found. Thread ids"), "Thread não encontrada no T3");
-        assert_eq!(send_error("No running T3 Code server uses C:\\x"), "Abra o T3 Code para responder");
-        assert_eq!(send_error("Thread x is waiting on 2 questions."), "Responda no T3");
-        assert_eq!(send_error("boom"), "O T3 recusou a resposta");
+    fn send_errors_become_codes() {
+        assert_eq!(send_error("The thread was not found. Thread ids"), ReplyError::T3UnknownThread);
+        assert_eq!(send_error("No running T3 Code server uses C:\\x"), ReplyError::T3Closed);
+        assert_eq!(send_error("Thread x is waiting on 2 questions."), ReplyError::T3NeedsApp);
+        assert_eq!(send_error("boom"), ReplyError::T3Refused);
     }
 
     #[test]
@@ -704,6 +704,6 @@ mod tests {
     #[ignore]
     async fn live_send_to_unknown_thread() {
         let sent = send_reply("00000000-0000-0000-0000-000000000000", "a \"b\" & c %PATH%\nd").await;
-        assert_eq!(sent, Err("Thread não encontrada no T3".into()));
+        assert_eq!(sent, Err(ReplyError::T3UnknownThread));
     }
 }
