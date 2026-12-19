@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0
+
+- O app agora se chama **Taskbar**. Ao atualizar, a instalação antiga "Screen Taskbar" é removida sozinha e as tuas configurações vêm junto.
+
 ## 0.4.2
 
 - Arrastar as partes da barra nas **Configurações** ficou bem melhor: o card sai do lugar e segue o mouse, os outros abrem espaço deslizando e ele encaixa ao soltar.
