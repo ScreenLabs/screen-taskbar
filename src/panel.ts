@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Accent, AccentSetting, BarSettings, Chip, accentNames, accents, applyAccent, hexToHue, hueToHex, isCustomAccent, toggleWidget, widgetOn, MediaDetails, OVERDUE_MS, ProcRow, Show, TopProcesses, Widget, formatClock, formatMemory, moveItem, panelSections, rowTime, sourceNames, widgetLabels } from "./render";
+import { Accent, AccentSetting, BarSettings, Chip, accentNames, accents, applyAccent, hexToHue, hueToHex, isCustomAccent, toggleSource, toggleWidget, widgetOn, MediaDetails, OVERDUE_MS, ProcRow, Show, TopProcesses, Widget, formatClock, formatMemory, moveItem, panelSections, rowTime, sourceNames, widgetLabels } from "./render";
 
 type PanelKind = "orca" | "system" | "media" | "settings";
 
@@ -499,7 +499,7 @@ function startDrag(event: PointerEvent, bar: HTMLElement, chip: HTMLElement, cur
 
 function chatPills(current: Config): HTMLElement {
   const pills = el("div", "pills");
-  const sources: [keyof Show, string][] = [
+  const sources: ["orca" | "t3", string][] = [
     ["orca", "Orca"],
     ["t3", "T3 Code"],
   ];
@@ -507,7 +507,7 @@ function chatPills(current: Config): HTMLElement {
     const pill = el("button", "pill");
     pill.textContent = label;
     pill.setAttribute("aria-pressed", String(current.show[key]));
-    pill.addEventListener("click", () => save({ ...current, show: { ...current.show, [key]: !current.show[key] } }));
+    pill.addEventListener("click", () => save({ ...current, show: toggleSource(current.show, key) }));
     pills.append(pill);
   }
   return pills;
@@ -611,7 +611,7 @@ function checkForUpdate(button: HTMLButtonElement, status: HTMLElement) {
 function renderSettings() {
   if (!config) return;
   const current = config;
-  const noChats = !current.show.orca && !current.show.t3;
+  const noChats = !widgetOn(current.show, "orca");
   const title = el("div", "set-title");
   const titleText = el("span");
   titleText.textContent = "Configurações";

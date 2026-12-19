@@ -87,7 +87,7 @@ describe("applyShow", () => {
     const root = {
       querySelector: (selector: string) => ({ toggleAttribute: (_: string, on: boolean) => off.set(selector, on) }),
     } as unknown as HTMLElement;
-    applyShow(root, { orca: false, t3: false, screen: true, system: true, gpu: true, network: true, media: true, mic: true, obs: true, ...show });
+    applyShow(root, { chats: true, orca: false, t3: false, screen: true, system: true, gpu: true, network: true, media: true, mic: true, obs: true, ...show });
     return off.get("#orca");
   }
 
@@ -95,6 +95,10 @@ describe("applyShow", () => {
     expect(orcaOff({ t3: true })).toBe(false);
     expect(orcaOff({ orca: true })).toBe(false);
     expect(orcaOff({})).toBe(true);
+  });
+
+  it("hides the counter when chats are off", () => {
+    expect(orcaOff({ orca: true, chats: false })).toBe(true);
   });
 });
 

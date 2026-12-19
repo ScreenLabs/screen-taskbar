@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyAccent, toggleWidget, widgetOn, hexToHue, hueToHex, formatDuration, renderMic, renderObs, updateTooltip } from "./render";
+import { applyAccent, toggleSource, toggleWidget, widgetOn, hexToHue, hueToHex, formatDuration, renderMic, renderObs, updateTooltip } from "./render";
 
 describe("applyAccent", () => {
   it("sets the css variable", () => {
@@ -153,23 +153,47 @@ describe("custom accent", () => {
 });
 
 describe("toggleWidget", () => {
-  const show = { orca: true, t3: false, screen: true, system: true, gpu: true, network: true, media: true, mic: true, obs: true };
+  const show = { chats: true, orca: true, t3: false, screen: true, system: true, gpu: true, network: true, media: true, mic: true, obs: true };
 
   it("flips one widget", () => {
     expect(toggleWidget(show, "gpu").gpu).toBe(false);
     expect(show.gpu).toBe(true);
   });
 
-  it("turns both chat sources off and on together", () => {
+  it("hides chats and keeps the chosen sources", () => {
     const off = toggleWidget(show, "orca");
-    expect(off.orca || off.t3).toBe(false);
+    expect(off.chats).toBe(false);
+    expect([off.orca, off.t3]).toEqual([true, false]);
     const on = toggleWidget(off, "orca");
-    expect(on.orca && on.t3).toBe(true);
+    expect(on.chats).toBe(true);
+    expect([on.orca, on.t3]).toEqual([true, false]);
   });
 
-  it("reads chats as on while either source is on", () => {
+  it("turns both sources on when chats come back with none chosen", () => {
+    const on = toggleWidget({ ...show, chats: false, orca: false, t3: false }, "orca");
+    expect([on.chats, on.orca, on.t3]).toEqual([true, true, true]);
+  });
+
+  it("reads chats as on only while shown with a source", () => {
     expect(widgetOn(show, "orca")).toBe(true);
     expect(widgetOn({ ...show, orca: false }, "orca")).toBe(false);
+    expect(widgetOn({ ...show, chats: false }, "orca")).toBe(false);
+  });
+});
+
+describe("toggleSource", () => {
+  const show = { chats: true, orca: true, t3: false, screen: true, system: true, gpu: true, network: true, media: true, mic: true, obs: true };
+
+  it("flips one source alone", () => {
+    const next = toggleSource(show, "t3");
+    expect([next.orca, next.t3]).toEqual([true, true]);
+    expect(toggleSource(show, "orca").orca).toBe(false);
+  });
+
+  it("brings chats back when a source turns on", () => {
+    const next = toggleSource({ ...show, chats: false }, "t3");
+    expect(next.chats).toBe(true);
+    expect(toggleSource({ ...show, chats: false }, "orca").chats).toBe(false);
   });
 });
 

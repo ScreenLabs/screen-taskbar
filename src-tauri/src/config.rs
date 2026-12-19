@@ -1,3 +1,4 @@
+use crate::agents::Source;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -100,6 +101,7 @@ fn migrate(mut config: Config) -> Config {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Show {
+    pub chats: bool,
     pub orca: bool,
     pub t3: bool,
     pub screen: bool,
@@ -111,9 +113,19 @@ pub struct Show {
     pub obs: bool,
 }
 
+impl Show {
+    pub fn source_on(&self, source: Source) -> bool {
+        self.chats
+            && match source {
+                Source::Orca => self.orca,
+                Source::T3 => self.t3,
+            }
+    }
+}
+
 impl Default for Show {
     fn default() -> Self {
-        Self { orca: true, t3: true, screen: true, system: true, gpu: true, network: true, media: true, mic: true, obs: true }
+        Self { chats: true, orca: true, t3: true, screen: true, system: true, gpu: true, network: true, media: true, mic: true, obs: true }
     }
 }
 
@@ -234,7 +246,7 @@ mod tests {
     #[test]
     fn defaults_show_everything() {
         let config = Config::default();
-        assert_eq!(config.show, Show { orca: true, t3: true, screen: true, system: true, gpu: true, network: true, media: true, mic: true, obs: true });
+        assert_eq!(config.show, Show { chats: true, orca: true, t3: true, screen: true, system: true, gpu: true, network: true, media: true, mic: true, obs: true });
         assert!(config.notify_waiting);
         assert!(config.autostart);
     }
@@ -244,7 +256,7 @@ mod tests {
         let path = temp_file("config.toml");
         fs::write(&path, "[show]\nmedia = false\n").unwrap();
         let config = load(&path);
-        assert_eq!(config.show, Show { orca: true, t3: true, screen: true, system: true, gpu: true, network: true, media: false, mic: true, obs: true });
+        assert_eq!(config.show, Show { chats: true, orca: true, t3: true, screen: true, system: true, gpu: true, network: true, media: false, mic: true, obs: true });
         assert!(config.notify_waiting);
     }
 
@@ -293,6 +305,17 @@ mod tests {
         config.order = vec![Widget::Network, Widget::Orca, Widget::Screen, Widget::System, Widget::Gpu, Widget::Media, Widget::Obs, Widget::Mic];
         save(&path, &config).unwrap();
         assert_eq!(load(&path), config);
+    }
+
+    #[test]
+    fn hidden_chats_keep_their_sources() {
+        let path = temp_file("config.toml");
+        fs::write(&path, "[show]\nchats = false\nt3 = false\n").unwrap();
+        let show = load(&path).show;
+        assert!(show.orca && !show.t3 && !show.chats);
+        assert!(!show.source_on(Source::Orca));
+        assert!(Show::default().source_on(Source::Orca));
+        assert!(!Show { t3: false, ..Show::default() }.source_on(Source::T3));
     }
 
     #[test]

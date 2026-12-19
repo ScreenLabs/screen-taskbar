@@ -209,6 +209,7 @@ export type Accent = "padrao" | "azul" | "verde" | "roxo" | "rosa" | "laranja" |
 export type AccentSetting = Accent | `#${string}`;
 
 export interface Show {
+  chats: boolean;
   orca: boolean;
   t3: boolean;
   screen: boolean;
@@ -232,12 +233,19 @@ export const widgetLabels: Record<Widget, string> = {
 };
 
 export function widgetOn(show: Show, widget: Widget): boolean {
-  return widget === "orca" ? show.orca || show.t3 : show[widget];
+  return widget === "orca" ? show.chats && (show.orca || show.t3) : show[widget];
 }
 
 export function toggleWidget(show: Show, widget: Widget): Show {
-  const next = !widgetOn(show, widget);
-  return widget === "orca" ? { ...show, orca: next, t3: next } : { ...show, [widget]: next };
+  if (widget !== "orca") return { ...show, [widget]: !show[widget] };
+  if (widgetOn(show, widget)) return { ...show, chats: false };
+  const anySource = show.orca || show.t3;
+  return { ...show, chats: true, orca: anySource ? show.orca : true, t3: anySource ? show.t3 : true };
+}
+
+export function toggleSource(show: Show, source: "orca" | "t3"): Show {
+  const next = !show[source];
+  return { ...show, [source]: next, chats: next || show.chats };
 }
 
 export function moveItem<T>(list: T[], from: number, to: number): T[] {
@@ -340,8 +348,8 @@ const widgetElements: Record<Widget, string[]> = {
   obs: ["obs"],
 };
 
-const showGroups: [(keyof Show)[], string[]][] = (Object.keys(widgetElements) as Widget[]).map((widget) => [
-  widget === "orca" ? ["orca", "t3"] : [widget],
+const showGroups: [Widget, string[]][] = (Object.keys(widgetElements) as Widget[]).map((widget) => [
+  widget,
   widgetElements[widget].map((id) => `#${id}`),
 ]);
 
@@ -371,8 +379,8 @@ export function applySettings(root: HTMLElement, settings: BarSettings) {
 }
 
 export function applyShow(root: HTMLElement, show: Show) {
-  for (const [keys, selectors] of showGroups)
-    for (const selector of selectors) root.querySelector(selector)?.toggleAttribute("data-off", !keys.some((key) => show[key]));
+  for (const [widget, selectors] of showGroups)
+    for (const selector of selectors) root.querySelector(selector)?.toggleAttribute("data-off", !widgetOn(show, widget));
 }
 
 function updateLeads(orca: HTMLElement) {

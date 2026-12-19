@@ -90,12 +90,6 @@ fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or_default()
 }
 
-fn source_shown(show: Show, source: Source) -> bool {
-    match source {
-        Source::Orca => show.orca,
-        Source::T3 => show.t3,
-    }
-}
 
 fn refresh_chips(app: &AppHandle, config: &Config) {
     let state = app.state::<State>();
@@ -103,7 +97,7 @@ fn refresh_chips(app: &AppHandle, config: &Config) {
     let chips = {
         let lists = state.agents.lock().unwrap();
         let agents: Vec<Agent> =
-            lists.iter().filter(|(source, _)| source_shown(show, **source)).flat_map(|(_, agents)| agents.iter().cloned()).collect();
+            lists.iter().filter(|(source, _)| show.source_on(**source)).flat_map(|(_, agents)| agents.iter().cloned()).collect();
         let seen = state.seen.lock().unwrap();
         agents::visible_chips(&agents, now_ms(), &seen, config.done_window_mins as i64 * 60_000)
     };
@@ -609,7 +603,7 @@ fn start_t3_poller(app: &AppHandle, config: Config) {
         let mut failures = 0;
         loop {
             let current = settings(&handle);
-            if !current.show.t3 {
+            if !current.show.source_on(Source::T3) {
                 previous = None;
                 tokio::time::sleep(interval).await;
                 continue;
@@ -705,7 +699,7 @@ fn start_pollers(app: &AppHandle, config: Config) {
         let mut previous: Option<Vec<Agent>> = None;
         loop {
             let current = settings(&handle);
-            if !current.show.orca {
+            if !current.show.source_on(Source::Orca) {
                 previous = None;
                 tokio::time::sleep(interval).await;
                 continue;
