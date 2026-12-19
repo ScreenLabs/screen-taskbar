@@ -1,5 +1,6 @@
 mod config;
 mod focus;
+mod gpu;
 mod mcping;
 mod network;
 mod media;
