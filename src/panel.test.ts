@@ -143,4 +143,32 @@ describe("settings panel", () => {
     rows[1].querySelector<HTMLButtonElement>("[aria-label=Verde]")!.click();
     expect(lastConfig().chat_colors).toEqual({ waiting: "padrao", working: "verde", done: "padrao" });
   });
+
+  it("does not repeat the hint in the help line", () => {
+    expect(document.querySelector("#settings-view .set-help")!.textContent).toBe("Arraste pra mudar a ordem");
+  });
+
+  it("marks the chosen chip as current instead of pressed", async () => {
+    chipOf("screen").click();
+    await vi.waitFor(() => expect(chipOf("screen").getAttribute("aria-current")).toBe("true"));
+    expect(chipOf("screen").hasAttribute("aria-pressed")).toBe(false);
+    expect(chipOf("system").hasAttribute("aria-current")).toBe(false);
+  });
+
+  it("shows a preview of the item as the bar draws it", async () => {
+    chipOf("screen").click();
+    await vi.waitFor(() => expect(document.querySelector("#settings-view .parts-preview")).toBeTruthy());
+    const preview = document.querySelector("#settings-view .parts-preview")!.textContent;
+    expect(preview).toBe(lastConfig().parts["screen.word"] === false ? "◉ 128" : "◉ 128 online");
+  });
+
+  it("keeps keyboard focus on the piece after toggling it", async () => {
+    chipOf("screen").click();
+    await vi.waitFor(() => expect(pieces().length).toBe(3));
+    pieces()[0].focus();
+    pieces()[0].click();
+    await vi.waitFor(() => expect(pieces()[0].getAttribute("aria-pressed")).toBe("false"));
+    expect(document.activeElement).toBe(pieces()[0]);
+    pieces()[0].click();
+  });
 });

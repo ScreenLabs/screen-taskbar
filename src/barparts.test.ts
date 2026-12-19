@@ -1,7 +1,7 @@
 import indexHtml from "../index.html?raw";
 import { beforeEach, describe, expect, it } from "vitest";
 import { setLang } from "./i18n";
-import { applyChatColors, applyParts, renderObs, renderOrca, renderSystem } from "./render";
+import { applyChatColors, applyFit, applyParts, renderObs, renderOrca, renderSystem } from "./render";
 
 function bar(): HTMLElement {
   document.body.innerHTML = indexHtml.slice(indexHtml.indexOf("<body>") + 6, indexHtml.indexOf("</body>"));
@@ -126,5 +126,35 @@ describe("chat colors", () => {
     expect(orca.style.getPropertyValue("--c-done")).toBe("#123456");
     applyChatColors(orca, { waiting: "padrao", working: "padrao", done: "padrao" });
     expect(orca.style.getPropertyValue("--c-working")).toBe("");
+  });
+});
+
+describe("polish", () => {
+  beforeEach(() => setLang("pt"));
+
+  it("dims a bare done count like compact mode did", () => {
+    const root = bar();
+    const orca = root.querySelector<HTMLElement>("#orca")!;
+    renderOrca(orca, [chip("done")], Date.now(), { "orca.done.word": false });
+    expect(orca.querySelector("#orca-done")!.hasAttribute("data-bare")).toBe(true);
+    renderOrca(orca, [chip("done")], Date.now(), {});
+    expect(orca.querySelector("#orca-done")!.hasAttribute("data-bare")).toBe(false);
+  });
+
+  it("drops separators around an item whose pieces are all off", () => {
+    const root = bar();
+    root.querySelector<HTMLElement>("#gpu-meter")!.hidden = false;
+    applyParts(root, { cpu: false, ram: false });
+    applyFit(root);
+    const visible = Array.from(root.children).filter(
+      (el) => !(el as HTMLElement).hidden && !el.hasAttribute("data-dropped") && !el.hasAttribute("data-off") && !el.hasAttribute("data-part-off"),
+    );
+    const pairs = visible.slice(1).filter((el, i) => el.classList.contains("sep") && visible[i].classList.contains("sep"));
+    expect(pairs.length).toBe(0);
+  });
+
+  it("starts with the default-off icons hidden before settings arrive", () => {
+    const root = bar();
+    for (const id of ["cpu", "ram", "gpu"]) expect(root.querySelector(`#${id}-meter .icon`)!.hasAttribute("data-part-off")).toBe(true);
   });
 });
