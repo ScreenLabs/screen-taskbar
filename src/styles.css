@@ -379,23 +379,15 @@ body.compact #orca-done .text {
 }
 
 .island {
-  position: absolute;
-  left: 4px;
-  top: 4px;
-  bottom: 4px;
-  z-index: 2;
-  box-sizing: border-box;
-  max-width: min(420px, calc(100% - 8px));
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 16px 0 12px;
+  gap: 6px;
+  max-width: 240px;
+  padding: 3px 10px;
   border-radius: 999px;
-  background: #141414;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
-  color: #ededeb;
-  font-family: "Segoe UI Variable", "Segoe UI", sans-serif;
-  font-size: 12px;
+  background: color-mix(in srgb, var(--accent) 28%, rgba(255, 255, 255, 0.06));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent);
+  color: #fff;
   white-space: nowrap;
   overflow: hidden;
   cursor: pointer;
@@ -409,10 +401,14 @@ body.compact #orca-done .text {
   clip-path: inset(0 0 0 0 round 999px);
 }
 
+#orca:has(#island:not([hidden])) #orca-pill {
+  display: none;
+}
+
 .island-dot {
   flex: none;
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--accent);
 }
@@ -421,35 +417,40 @@ body.compact #orca-done .text {
   background: #ff9f43;
 }
 
-.island[data-kind="done"] .island-dot,
-.island[data-kind="update"] .island-dot {
+.island[data-kind="done"] .island-dot {
   background: #3ccf7a;
 }
 
-.island[data-kind="failed"] .island-dot,
-.island[data-kind="live"] .island-dot,
-.island[data-kind="rec"] .island-dot {
+.island[data-kind="failed"] .island-dot {
   background: #ff5d5d;
 }
 
 .island-title {
-  flex: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 600;
 }
 
 .island-body {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: rgba(237, 237, 235, 0.6);
+  display: none;
 }
 
-#widgets {
-  transition: opacity 200ms ease;
+.flash {
+  border-radius: 6px;
+  animation: flash 1.3s ease-in-out 3;
 }
 
-body.island-open #widgets {
-  opacity: 0;
+@keyframes flash {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+    background-color: transparent;
+  }
+  50% {
+    box-shadow: 0 0 0 2px var(--accent);
+    background-color: color-mix(in srgb, var(--accent) 25%, transparent);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -457,14 +458,21 @@ body.island-open #widgets {
     clip-path: none;
     transition: opacity 200ms ease;
   }
+
+  .flash {
+    animation: none;
+    box-shadow: 0 0 0 2px var(--accent);
+  }
 }
 
 .tray-btn {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
+  min-width: 24px;
   height: 22px;
-  padding: 0 6px;
+  padding: 0 5px;
   border: 0;
   border-radius: 5px;
   background: transparent;
@@ -477,14 +485,20 @@ body.island-open #widgets {
   color: #e8ecf5;
 }
 
+.tray-btn .num:empty {
+  display: none;
+}
+
 .tray-btn:hover {
   background: rgba(255, 255, 255, 0.12);
 }
 
-body.dropping .island {
-  box-shadow: 0 0 0 2px var(--accent);
+.tray-btn {
+  transition: transform 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
 }
 
-body.dropping .island-dot {
-  background: var(--accent);
+body.dropping .tray-btn {
+  transform: scale(1.18);
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+  box-shadow: 0 0 0 1px var(--accent);
 }

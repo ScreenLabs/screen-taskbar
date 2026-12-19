@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { Island, islandPlayer } from "./island";
+import { ISLAND_HOLD_MS, Island, islandPlayer, islandSlot } from "./island";
 import { renderTrayCount } from "./tray";
 import { BarSettings, Chip, MediaInfo, ScreenStatus, SystemStats, applyFit, applySpectrum, applySettings, renderMedia, renderMic, ObsStatus, renderObs, UpdateOffer, updateTooltip, renderOrca, renderScreen, renderSystem } from "./render";
 
@@ -134,21 +134,25 @@ async function start() {
     }),
   );
   showChips(demo ? demoChips() : snapshot.chips);
-  const island = islandPlayer(document.getElementById("island")!, (shown) => {
-    if (shown.kind === "live" || shown.kind === "rec") invoke("focus_obs");
-    else if (shown.kind !== "update") togglePanel("orca", orcaEl);
+  const island = islandPlayer(document.getElementById("island")!, () => togglePanel("orca", orcaEl));
+  const flash = (el: HTMLElement) => {
+    el.classList.remove("flash");
+    void el.offsetWidth;
+    el.classList.add("flash");
+    window.setTimeout(() => el.classList.remove("flash"), ISLAND_HOLD_MS);
+  };
+  await listen<Island>("island", (e) => {
+    const slot = islandSlot(e.payload.kind);
+    if (slot === "chats") island.push(e.payload);
+    else flash(slot === "obs" ? obsEl : updateEl);
   });
-  await listen<Island>("island", (e) => island.push(e.payload));
   renderTrayCount(trayEl, snapshot.tray);
   trayEl.addEventListener("click", () => togglePanel("tray", trayEl));
   await listen<number>("tray", (e) => {
     renderTrayCount(trayEl, e.payload);
     fit();
   });
-  await listen<boolean>("tray-drag", (e) => {
-    island.hold(e.payload ? { kind: "many", title: "Solte pra guardar", body: "" } : null);
-    document.body.classList.toggle("dropping", e.payload);
-  });
+  await listen<boolean>("tray-drag", (e) => document.body.classList.toggle("dropping", e.payload));
 
   await listen<SystemStats>("system", (e) => showStats(e.payload));
   await listen<ScreenStatus>("screen", (e) => {

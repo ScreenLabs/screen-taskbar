@@ -3,7 +3,7 @@
 Widgets dentro da própria taskbar do Windows 11, no espaço vazio à esquerda:
 
 - **chats do Orca e threads do T3 Code**: "1 esperando você · 7 rodando · 2 terminaram". Fica vermelho quando alguém espera há 10 minutos ou mais. Clicando abre um painel com cada chat (repo, há quanto tempo, última mensagem), e dá pra responder quem está te esperando ali mesmo. Clicar numa thread do T3 abre ela no app;
-- **ilha de avisos**: a barra cresce com animação quando um chat fica te esperando, termina ou falha, quando a live ou a gravação do OBS começa e quando sai atualização. Clicando abre o que avisou. Sem barra visível (jogo em tela cheia), vira aviso do Windows;
+- **avisos na barra**: quando um chat fica te esperando, termina ou falha, o aviso aparece por uns segundos no lugar do contador dos chats (clicando abre o painel). Quando a live ou a gravação do OBS começa, o OBS pisca; quando sai atualização, o ↑ Atualizar pisca. Sem barra visível (jogo em tela cheia), vira aviso do Windows;
 - **quantos jogadores estão online na Screen**, com o ícone do servidor;
 - **CPU, RAM e GPU**. Clicando mostra os 5 programas que mais gastam;
 - **rede**: velocidade de download e upload, só das placas de verdade (WSL, Hyper-V e VPN não entram);

@@ -16,6 +16,12 @@ export function enqueue(queue: Island[], incoming: Island): Island[] {
   return [{ kind: "many", title: `${titles.length} avisos`, body: titles.join(", ") }];
 }
 
+export function islandSlot(kind: IslandKind): "chats" | "obs" | "update" {
+  if (kind === "live" || kind === "rec") return "obs";
+  if (kind === "update") return "update";
+  return "chats";
+}
+
 export function renderIsland(el: HTMLElement, island: Island) {
   el.dataset.kind = island.kind;
   el.querySelector(".island-title")!.textContent = island.title;
@@ -40,16 +46,12 @@ export function islandPlayer(el: HTMLElement, act: (island: Island) => void): Is
     window.clearTimeout(closing);
     renderIsland(el, island);
     el.hidden = false;
-    requestAnimationFrame(() => {
-      el.classList.add("open");
-      document.body.classList.add("island-open");
-    });
+    requestAnimationFrame(() => el.classList.add("open"));
   };
 
   const close = () => {
     window.clearTimeout(timer);
     el.classList.remove("open");
-    document.body.classList.remove("island-open");
     closing = window.setTimeout(() => {
       el.hidden = true;
       current = null;
@@ -74,7 +76,8 @@ export function islandPlayer(el: HTMLElement, act: (island: Island) => void): Is
   el.addEventListener("mouseleave", () => {
     if (current && !held) wait();
   });
-  el.addEventListener("click", () => {
+  el.addEventListener("click", (event) => {
+    event.stopPropagation();
     if (!current || held) return;
     const island = current;
     close();

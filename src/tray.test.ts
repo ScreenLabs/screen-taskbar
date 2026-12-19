@@ -29,4 +29,8 @@ describe("dropOrder", () => {
   it("keeps the tray until almost everything else is gone", () => {
     expect(dropOrder.indexOf("#tray")).toBeGreaterThan(dropOrder.indexOf("#cpu-meter"));
   });
+
+  it("keeps OBS on the bar until almost everything else is gone", () => {
+    expect(dropOrder.indexOf("#obs")).toBeGreaterThan(dropOrder.indexOf("#cpu-meter"));
+  });
 });

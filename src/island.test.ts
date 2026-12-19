@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { Island, enqueue, islandPlayer, renderIsland } from "./island";
+import { Island, enqueue, islandPlayer, islandSlot, renderIsland } from "./island";
 
 const done = (title: string): Island => ({ kind: "done", title, body: "" });
 
@@ -40,5 +40,14 @@ describe("islandPlayer", () => {
     vi.advanceTimersByTime(10000);
     expect(el.hidden).toBe(true);
     vi.useRealTimers();
+  });
+});
+
+describe("islandSlot", () => {
+  it("shows chat notices in the chats pill and flashes the widget for the rest", () => {
+    expect(["waiting", "done", "failed", "many"].map((kind) => islandSlot(kind as Island["kind"]))).toEqual(["chats", "chats", "chats", "chats"]);
+    expect(islandSlot("live")).toBe("obs");
+    expect(islandSlot("rec")).toBe("obs");
+    expect(islandSlot("update")).toBe("update");
   });
 });

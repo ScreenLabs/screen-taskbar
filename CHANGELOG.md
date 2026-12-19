@@ -2,7 +2,7 @@
 
 ## 0.6.0
 
-- Avisos viraram uma **ilha** na barra: ela cresce com animação quando um chat termina, quando a live ou a gravação começa e quando sai atualização.
+- Avisos de chat aparecem **na própria barra**, no lugar do contador, sem esconder nada. Quando a live ou a gravação começa, o OBS pisca. Ele agora é um dos últimos a sumir quando falta espaço.
 - Nova **Bandeja**: solte arquivos na barra pra guardar e depois arraste pra qualquer lugar (Discord, pasta, navegador).
 - Enquanto toca música, a notinha vira **barrinhas** que dançam no ritmo. Dá pra desligar em Configurações › Aparência.
 
