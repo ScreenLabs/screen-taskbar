@@ -170,7 +170,9 @@ async function start() {
     }),
   );
   showChips(demo ? demoChips() : snapshot.chips);
-  const island = islandPlayer(document.getElementById("island")!, () => togglePanel("orca", orcaEl));
+  const islandEl = document.getElementById("island")!;
+  const island = islandPlayer(islandEl, () => togglePanel("orca", orcaEl));
+  new MutationObserver(() => showChips(chips)).observe(islandEl, { attributes: true, attributeFilter: ["hidden"] });
   const flash = (el: HTMLElement) => {
     el.classList.remove("flash");
     void el.offsetWidth;

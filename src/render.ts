@@ -200,7 +200,9 @@ export function renderOrca(root: HTMLElement, chips: Chip[], nowMs: number, part
   const full = orcaTexts(ind, ALL_WORDS);
   root.title = [ind.waiting ? full.waiting : "", ind.working ? full.working : "", ind.done ? full.done : ""].filter(Boolean).join(" · ");
   root.querySelector("#orca-waiting")!.classList.toggle("overdue", ind.overdue);
-  root.hidden = chips.length === 0;
+  const empty = !Array.from(root.querySelectorAll<HTMLElement>(".part")).some((part) => !part.hidden);
+  const notice = root.querySelector<HTMLElement>("#island");
+  root.hidden = chips.length === 0 || (empty && (notice?.hidden ?? true));
   updateLeads(root);
 }
 
@@ -479,7 +481,7 @@ export function renderSystem(root: HTMLElement, stats: SystemStats, parts: Parts
   if (stats.net !== null) {
     setText(net.querySelector("#net-down")!, formatRate(stats.net.downBps, partOn(parts, "net.unit")));
     setText(net.querySelector("#net-up")!, formatRate(stats.net.upBps, partOn(parts, "net.unit")));
-    net.title = `↓ ${formatRate(stats.net.downBps, false)} ↑ ${formatRate(stats.net.upBps, false)}`;
+    net.title = `↓ ${formatRate(stats.net.downBps, true)} ↑ ${formatRate(stats.net.upBps, true)}`;
   }
 }
 

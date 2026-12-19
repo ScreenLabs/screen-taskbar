@@ -74,4 +74,12 @@ describe("bar window", () => {
     expect(document.getElementById("online-word")!.hasAttribute("data-part-off")).toBe(false);
     expect(text("orca-waiting")).toBe("1 esperando você");
   });
+
+  it("brings an emptied chats item back while a notice shows", async () => {
+    tauri.handlers.get("settings")!({ payload: { ...settings, parts: { "orca.waiting": false } } });
+    expect(document.getElementById("orca")!.hidden).toBe(true);
+    tauri.handlers.get("island")!({ payload: { kind: "waiting", title: "Loja", body: "" } });
+    await vi.waitFor(() => expect(document.getElementById("orca")!.hidden).toBe(false));
+    tauri.handlers.get("settings")!({ payload: settings });
+  });
 });

@@ -1,7 +1,7 @@
 import indexHtml from "../index.html?raw";
 import { beforeEach, describe, expect, it } from "vitest";
 import { setLang } from "./i18n";
-import { applyParts, renderObs, renderOrca } from "./render";
+import { applyParts, renderObs, renderOrca, renderSystem } from "./render";
 
 function bar(): HTMLElement {
   document.body.innerHTML = indexHtml.slice(indexHtml.indexOf("<body>") + 6, indexHtml.indexOf("</body>"));
@@ -67,6 +67,36 @@ describe("renderOrca with parts", () => {
     const orca = root.querySelector<HTMLElement>("#orca")!;
     renderOrca(orca, [chip("working")], Date.now(), { "orca.working.word": false });
     expect(orca.querySelector("#orca-working .text")!.textContent).toBe("1");
+  });
+});
+
+describe("chats with every visible counter off", () => {
+  beforeEach(() => setLang("pt"));
+
+  it("hides the whole item instead of an empty pill", () => {
+    const root = bar();
+    const orca = root.querySelector<HTMLElement>("#orca")!;
+    renderOrca(orca, [chip("waiting")], Date.now(), { "orca.waiting": false });
+    expect(orca.hidden).toBe(true);
+    renderOrca(orca, [chip("waiting"), chip("done")], Date.now(), { "orca.waiting": false });
+    expect(orca.hidden).toBe(false);
+  });
+
+  it("stays up while a notice is showing", () => {
+    const root = bar();
+    const orca = root.querySelector<HTMLElement>("#orca")!;
+    root.querySelector<HTMLElement>("#island")!.hidden = false;
+    renderOrca(orca, [chip("waiting")], Date.now(), { "orca.waiting": false });
+    expect(orca.hidden).toBe(false);
+  });
+});
+
+describe("network tooltip", () => {
+  it("keeps the unit even when the bar hides it", () => {
+    const root = bar();
+    renderSystem(root, { cpuPercent: 1, ramUsedGb: 1, gpuPercent: null, net: { downBps: 500 * 1024, upBps: 2 * 1024 * 1024 } }, { "net.unit": false });
+    expect(root.querySelector<HTMLElement>("#net")!.title).toBe("↓ 500 KB/s ↑ 2,0 MB/s");
+    expect(root.querySelector("#net-down")!.textContent).toBe("0,5");
   });
 });
 
