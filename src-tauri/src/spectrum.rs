@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 pub const FFT_SIZE: usize = 1024;
 pub const EDGES: [f32; 6] = [60.0, 250.0, 500.0, 2000.0, 6000.0, 16000.0];
-const PEAK_FLOOR: f32 = 0.02;
+const PEAK_FLOOR: f32 = 0.002;
 const PEAK_DECAY: f32 = 0.995;
 const ATTACK: f32 = 0.6;
 const RELEASE: f32 = 0.15;
@@ -38,22 +38,21 @@ pub fn bands(samples: &[f32], sample_rate: u32) -> [f32; 5] {
 }
 
 pub struct Smoother {
-    peak: f32,
+    peaks: [f32; 5],
     values: [f32; 5],
 }
 
 impl Default for Smoother {
     fn default() -> Self {
-        Self { peak: PEAK_FLOOR, values: [0.0; 5] }
+        Self { peaks: [PEAK_FLOOR; 5], values: [0.0; 5] }
     }
 }
 
 impl Smoother {
     pub fn step(&mut self, raw: [f32; 5]) -> [f32; 5] {
-        let loudest = raw.iter().copied().fold(0.0, f32::max);
-        self.peak = loudest.max(self.peak * PEAK_DECAY).max(PEAK_FLOOR);
-        for (value, sample) in self.values.iter_mut().zip(raw) {
-            let target = (sample / self.peak).clamp(0.0, 1.0);
+        for ((value, peak), sample) in self.values.iter_mut().zip(self.peaks.iter_mut()).zip(raw) {
+            *peak = sample.max(*peak * PEAK_DECAY).max(PEAK_FLOOR);
+            let target = (sample / *peak).clamp(0.0, 1.0);
             let rate = if target > *value { ATTACK } else { RELEASE };
             *value = (*value + (target - *value) * rate).clamp(0.0, 1.0);
         }
@@ -101,6 +100,16 @@ mod tests {
         let down = smoother.step([0.0; 5]);
         assert!(down[0] > 0.4 && down[0] < up[0]);
         assert!(down.iter().all(|v| (0.0..=1.0).contains(v)));
+    }
+
+    #[test]
+    fn quiet_bands_still_move() {
+        let mut smoother = Smoother::default();
+        let mut values = [0.0; 5];
+        for _ in 0..10 {
+            values = smoother.step([0.5, 0.01, 0.008, 0.005, 0.003]);
+        }
+        assert!(values.iter().all(|v| *v > 0.5), "{values:?}");
     }
 
     #[test]
