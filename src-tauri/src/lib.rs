@@ -876,10 +876,15 @@ fn current_tray() -> Vec<String> {
 
 #[tauri::command]
 fn tray_list(app: AppHandle) -> Vec<tray::TrayItem> {
-    let list = current_tray();
-    let items = list.iter().map(|path| tray::describe(path, std::path::Path::new(path).is_dir())).collect();
-    store_tray(&app, list);
-    items
+    let saved = tray::load(&tray::tray_path());
+    let list = match tray::pruned(&saved, |path| std::path::Path::new(path).exists()) {
+        Some(kept) => {
+            store_tray(&app, kept.clone());
+            kept
+        }
+        None => saved,
+    };
+    list.iter().map(|path| tray::describe(path, std::path::Path::new(path).is_dir())).collect()
 }
 
 #[tauri::command]

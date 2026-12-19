@@ -46,6 +46,11 @@ pub fn prune(list: &[String], exists: impl Fn(&str) -> bool) -> Vec<String> {
     list.iter().filter(|path| exists(path)).cloned().collect()
 }
 
+pub fn pruned(list: &[String], exists: impl Fn(&str) -> bool) -> Option<Vec<String>> {
+    let kept = prune(list, exists);
+    (kept.len() != list.len()).then_some(kept)
+}
+
 pub fn load(path: &Path) -> Vec<String> {
     std::fs::read_to_string(path).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
 }
@@ -111,6 +116,12 @@ mod tests {
     #[test]
     fn prunes_missing_paths() {
         assert_eq!(prune(&paths(&["a", "gone", "b"]), |p| p != "gone"), paths(&["a", "b"]));
+    }
+
+    #[test]
+    fn reports_a_change_only_when_a_path_is_gone() {
+        assert_eq!(pruned(&paths(&["a", "b"]), |_| true), None);
+        assert_eq!(pruned(&paths(&["a", "gone", "b"]), |p| p != "gone"), Some(paths(&["a", "b"])));
     }
 
     #[test]
