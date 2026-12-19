@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.2
+
+- Arrastar as partes da barra nas **Configurações** ficou bem melhor: o card sai do lugar e segue o mouse, os outros abrem espaço deslizando e ele encaixa ao soltar.
+
 ## 0.4.1
 
 - A cor **Padrão** (o visual de antes, com ícones brancos) voltou e é a primeira das cores. Arrastar as partes na mini barra das Configurações agora funciona.
