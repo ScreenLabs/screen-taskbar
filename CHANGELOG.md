@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0
+
+- O Taskbar agora fala **português e inglês**. Em Configurações › **Idioma** dá pra escolher Automático, Português ou English, e a troca vale na hora, sem reiniciar.
+- No **Automático**, que é o padrão, ele segue o idioma de exibição do Windows: português se o Windows estiver em português, inglês nos outros casos. Se o teu Windows está em inglês e você quer o app em português, é só escolher Português ali.
+
 ## 0.5.2
 
 - As threads do T3 Code que rodam no WSL agora aparecem nos chats, junto com as do Windows. Dá pra abrir e responder por ali do mesmo jeito. A distro precisa ter `python3`.
