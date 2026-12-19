@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.2
+
+- As threads do T3 Code que rodam no WSL agora aparecem nos chats, junto com as do Windows. Dá pra abrir e responder por ali do mesmo jeito. A distro precisa ter `python3`.
+
 ## 0.5.1
 
 - Dá pra deixar só o Orca ou só o T3 Code nos chats. Esconder os chats na barra e mostrar de novo mantém a tua escolha.
