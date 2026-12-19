@@ -125,6 +125,16 @@ pub fn wanted_notices(notices: Vec<Notice>, waiting: bool, done: bool) -> Vec<No
         .collect()
 }
 
+pub fn carry_missing_waiting(previous: Option<Vec<Agent>>, next: &[Agent]) -> Vec<Agent> {
+    let mut carried = next.to_vec();
+    for agent in previous.into_iter().flatten() {
+        if agent.state == ChipState::Waiting && !next.iter().any(|n| n.id == agent.id) {
+            carried.push(agent);
+        }
+    }
+    carried
+}
+
 pub fn notice_body(message: &str) -> String {
     let message = message.trim();
     if message.chars().count() <= NOTICE_BODY_CHARS {
@@ -216,5 +226,19 @@ mod tests {
         let done = wanted_notices(notices.clone(), false, true);
         assert_eq!(done.iter().map(|n| n.title.as_str()).collect::<Vec<_>>(), vec!["b terminou", "c falhou"]);
         assert!(wanted_notices(notices, false, false).is_empty());
+    }
+
+    #[test]
+    fn offline_blip_does_not_renotify_waiting() {
+        let waiting = vec![agent(ChipState::Waiting, false)];
+        let previous = carry_missing_waiting(Some(waiting.clone()), &[]);
+        assert!(transitions(Some(&previous), &waiting).is_empty());
+    }
+
+    #[test]
+    fn carried_waiting_is_replaced_by_real_state() {
+        let previous = carry_missing_waiting(Some(vec![agent(ChipState::Waiting, false)]), &[agent(ChipState::Working, false)]);
+        assert_eq!(previous.len(), 1);
+        assert_eq!(previous[0].state, ChipState::Working);
     }
 }

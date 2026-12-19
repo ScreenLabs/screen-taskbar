@@ -452,7 +452,7 @@ fn start_t3_poller(app: &AppHandle, config: Config) {
                     failures = 0;
                     let notices = agents::transitions(previous.as_deref(), &agents);
                     notify(&handle, agents::wanted_notices(notices, current.notify_waiting, current.notify_done), current.notify_sound);
-                    previous = Some(agents.clone());
+                    previous = Some(agents::carry_missing_waiting(previous.take(), &agents));
                     handle.state::<State>().agents.lock().unwrap().insert(Source::T3, agents);
                 }
                 Err(_) => {
