@@ -311,3 +311,50 @@ The owner asked for more ideas and picked four: a microphone switch, the changel
 
 - WebSocket client crate and reconnect pacing.
 - Icon SVGs and the exact palette hex values.
+
+## v5 — island, file tray, sound visualizer (owner, 2026-12-19)
+
+The owner asked for "wow" ideas from similar apps (NotchNook and Alcove on the Mac notch, YASB and Zebar on Windows) and picked three: a Dynamic-Island-style notice, a file tray, and bars that dance with the music. Ships as 0.6.0.
+
+### Approaches
+
+- Island: the bar window already spans the taskbar from its left edge to the Start button, so the island grows inside that free space with CSS; the window is never resized. Resizing the window per frame was rejected (janky, fights the placement loop).
+- Island vs Windows toasts: the owner picked "replace". The island is the only notice while a bar is on screen; when no bar is visible (fullscreen game, auto-hide taskbar) the Windows toast is used as today.
+- Tray: the owner picked "keep a reference" (the file stays where it is, nothing is copied). A copy-to-app-folder tray was rejected by him.
+- Visualizer: the owner picked real frequency bands (WASAPI loopback capture + FFT) over a single volume level (IAudioMeterInformation), accepting a little more CPU only while music plays.
+
+### Island
+
+- Triggers: a chat needs you / a chat finished (same `notify_waiting` / `notify_done` switches as today), OBS goes live, OBS starts recording, an update becomes available. Live/REC/update islands have no switch (builder's call).
+- Look: a pill grows from the left end of the bar to fit its text (max about 420 logical px, never past the bar's right edge), taskbar-tall minus a small margin, graphite background with a thin accent ring. Content: a status dot or icon in the notice's color (waiting orange, done green, live red, update green) + bold title + one-line body with ellipsis. The widgets underneath fade out while it is open.
+- Motion: springy grow (about 350 ms), holds 4 s (hover pauses the timer), shrinks back. `prefers-reduced-motion` turns it into a plain fade.
+- Several notices queue and play one after another; a queue longer than 3 collapses into one island "N avisos" (builder's call).
+- Click: chat notices open the chats panel; live/REC brings OBS to the front; update just dismisses (installing on a stray click would be rude). Right-click or a click on its edge dismisses.
+- Sound: when "Com som" is on, the Windows default notification sound plays with the island.
+- Which bars: every bar on screen shows the island (one per monitor), like toasts reach every screen today (builder's call).
+
+### File tray
+
+- Drop one or more files or folders anywhere on the bar. While dragging over it, the bar shows a drop island "Solte pra guardar" in the accent color.
+- New widget `tray` (label "Bandeja"): a tray icon + count, hidden while empty. Click opens a panel listing the items: Windows file icon, name, folder path in gray, a remove ×, and a "Limpar" footer button.
+- Drag an item out of the panel to any app (Discord, Explorer, browser upload) as a real file drag; Explorer gets a copy, never a move (builder's call). Double-click opens the file with its default app.
+- Stored in `%APPDATA%\taskbar\tray.json` as paths, newest first, at most 30 (oldest falls off). Items whose path no longer exists disappear when the list is loaded or the panel opens. Dropping a path already in the tray moves it to the top.
+
+### Sound visualizer
+
+- While music plays and the media widget is shown, the music note becomes 5 thin bars in `--accent-bar` that move with bass to treble. Paused or silent: the note comes back.
+- Rust: loopback capture of the default output device, mono mix, 1024-sample FFT, 5 log-spaced bands (about 60–250, 250–500, 500–2k, 2k–6k, 6k–16k Hz), auto-gain from a slow rolling peak, fast attack and slow decay, sent to the bars as 5 values 0..1 about 30 times a second.
+- Capture runs only while the visualizer is wanted (playing, media widget on, setting on, a bar visible); otherwise the thread holds no audio client. Default device change or capture error: restart after 2 s.
+- Settings › Aparência gets a switch "Barrinhas no ritmo da música" (default on, config key `visualizer`).
+
+### v5 non-goals
+
+- Island for track changes, volume or mic changes.
+- Copying files into the tray, sending or uploading tray files anywhere, syncing the tray between PCs.
+- Visualizer for the microphone, or a bigger visualizer in the music panel.
+
+### v5 left to the builder
+
+- Drag-out crate (expected `tauri-plugin-drag`) and the drag preview image.
+- FFT crate vs a hand-rolled radix-2, exact band edges and smoothing constants, the event rate.
+- Island queue timing details and exact spring curve.
