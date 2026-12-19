@@ -18,12 +18,13 @@ pub enum PanelKind {
 pub struct PanelRuntime {
     pub kind: Option<PanelKind>,
     pub anchor_x: i32,
+    pub anchor_bar: String,
     pub pending_show: bool,
-    pub last_hidden: Option<(PanelKind, i64)>,
+    pub last_hidden: Option<(PanelKind, String, i64)>,
 }
 
-pub fn reopen_blocked(last_hidden: Option<(PanelKind, i64)>, kind: PanelKind, now_ms: i64) -> bool {
-    last_hidden.is_some_and(|(hidden, at)| hidden == kind && now_ms - at < REOPEN_GUARD_MS)
+pub fn reopen_blocked(last_hidden: Option<&(PanelKind, String, i64)>, kind: PanelKind, bar: &str, now_ms: i64) -> bool {
+    last_hidden.is_some_and(|(hidden, hidden_bar, at)| *hidden == kind && hidden_bar == bar && now_ms - at < REOPEN_GUARD_MS)
 }
 
 pub fn panel_rect(bar: Rect, anchor_x: i32, width: i32, height: i32, work_top: i32, work_right: i32, gap: i32) -> Rect {
@@ -50,12 +51,21 @@ mod tests {
         assert_eq!(rect.bottom - rect.top, 619);
     }
 
+    fn hidden(kind: PanelKind, bar: &str, at: i64) -> Option<(PanelKind, String, i64)> {
+        Some((kind, bar.to_string(), at))
+    }
+
     #[test]
     fn reopen_blocked_right_after_hide() {
-        assert!(reopen_blocked(Some((PanelKind::Orca, 1000)), PanelKind::Orca, 1200));
-        assert!(!reopen_blocked(Some((PanelKind::Orca, 1000)), PanelKind::Orca, 1400));
-        assert!(!reopen_blocked(Some((PanelKind::System, 1000)), PanelKind::Orca, 1200));
-        assert!(!reopen_blocked(None, PanelKind::Orca, 1200));
+        assert!(reopen_blocked(hidden(PanelKind::Orca, "bar-1", 1000).as_ref(), PanelKind::Orca, "bar-1", 1200));
+        assert!(!reopen_blocked(hidden(PanelKind::Orca, "bar-1", 1000).as_ref(), PanelKind::Orca, "bar-1", 1400));
+        assert!(!reopen_blocked(hidden(PanelKind::System, "bar-1", 1000).as_ref(), PanelKind::Orca, "bar-1", 1200));
+        assert!(!reopen_blocked(None, PanelKind::Orca, "bar-1", 1200));
+    }
+
+    #[test]
+    fn other_bar_reopens_at_once() {
+        assert!(!reopen_blocked(hidden(PanelKind::Orca, "bar-1", 1000).as_ref(), PanelKind::Orca, "bar-2", 1100));
     }
 
     #[test]

@@ -1,14 +1,14 @@
 use std::ffi::c_void;
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
+use crate::config::Monitors;
 use std::cell::RefCell;
+use std::collections::HashMap;
 use windows::Win32::UI::Accessibility::{CUIAutomation, IUIAutomation, IUIAutomationElement, TreeScope_Descendants};
-use windows::Win32::UI::Shell::{
-    ABM_GETSTATE, ABM_GETTASKBARPOS, ABS_AUTOHIDE, APPBARDATA, QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN, SHAppBarMessage,
-    SHQueryUserNotificationState,
-};
+use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
+use windows::Win32::UI::Shell::{ABM_GETSTATE, ABS_AUTOHIDE, APPBARDATA, SHAppBarMessage};
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, GWL_EXSTYLE, GWLP_HWNDPARENT, GetWindowLongPtrW, HWND_TOPMOST, SW_HIDE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    FindWindowExW, FindWindowW, GWL_EXSTYLE, GetClassNameW, GetForegroundWindow, GetWindowRect, IsWindowVisible, GWLP_HWNDPARENT, GetWindowLongPtrW, HWND_TOPMOST, SW_HIDE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
     SWP_SHOWWINDOW, SetWindowLongPtrW, SetWindowPos, ShowWindow, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 use windows::core::w;
@@ -27,10 +27,10 @@ pub fn scaled_height(logical: u32, scale: f64) -> i32 {
     (logical as f64 * scale).round() as i32
 }
 
-pub fn widget_rect(taskbar: Rect, start_left: Option<i32>, margin: i32) -> Option<Rect> {
+pub fn widget_rect(taskbar: Rect, monitor: Rect, start_left: Option<i32>, margin: i32) -> Option<Rect> {
     let width = taskbar.right - taskbar.left;
     let height = taskbar.bottom - taskbar.top;
-    if taskbar.top <= 0 || width < height {
+    if taskbar.top <= monitor.top || width < height {
         return None;
     }
     let left = taskbar.left + margin;
@@ -50,11 +50,80 @@ fn hwnd(raw: isize) -> HWND {
     HWND(raw as *mut c_void)
 }
 
-pub fn taskbar_rect() -> Option<Rect> {
-    let mut data = APPBARDATA { cbSize: std::mem::size_of::<APPBARDATA>() as u32, ..Default::default() };
-    let ok = unsafe { SHAppBarMessage(ABM_GETTASKBARPOS, &mut data) } != 0;
-    let rc = data.rc;
-    ok.then_some(Rect { left: rc.left, top: rc.top, right: rc.right, bottom: rc.bottom })
+pub fn covers(window: Rect, monitor: Rect) -> bool {
+    window.left <= monitor.left && window.top <= monitor.top && window.right >= monitor.right && window.bottom >= monitor.bottom
+}
+
+pub fn bar_label(tray: isize) -> String {
+    format!("bar-{tray}")
+}
+
+pub fn reconcile(existing: &[String], wanted: &[String]) -> (Vec<String>, Vec<String>) {
+    let mut create: Vec<String> = wanted.iter().filter(|label| !existing.contains(label)).cloned().collect();
+    let mut destroy: Vec<String> = existing.iter().filter(|label| !wanted.contains(label)).cloned().collect();
+    create.sort();
+    destroy.sort();
+    (create, destroy)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Taskbar {
+    pub hwnd: isize,
+    pub rect: Rect,
+    pub monitor: Rect,
+}
+
+fn to_rect(rc: RECT) -> Rect {
+    Rect { left: rc.left, top: rc.top, right: rc.right, bottom: rc.bottom }
+}
+
+fn window_rect(window: HWND) -> Option<Rect> {
+    let mut rc = RECT::default();
+    unsafe { GetWindowRect(window, &mut rc).ok()? };
+    Some(to_rect(rc))
+}
+
+fn monitor_rect(window: HWND) -> Option<Rect> {
+    unsafe {
+        let monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
+        let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+        GetMonitorInfoW(monitor, &mut info).as_bool().then(|| to_rect(info.rcMonitor))
+    }
+}
+
+fn describe(window: HWND) -> Option<Taskbar> {
+    if !unsafe { IsWindowVisible(window) }.as_bool() {
+        return None;
+    }
+    Some(Taskbar { hwnd: window.0 as isize, rect: window_rect(window)?, monitor: monitor_rect(window)? })
+}
+
+pub fn taskbars(monitors: Monitors) -> Vec<Taskbar> {
+    let mut found: Vec<Taskbar> = tray().and_then(describe).into_iter().collect();
+    if monitors == Monitors::All {
+        let mut previous: Option<HWND> = None;
+        while let Ok(next) = unsafe { FindWindowExW(None, previous, w!("Shell_SecondaryTrayWnd"), None) } {
+            found.extend(describe(next));
+            previous = Some(next);
+        }
+    }
+    found
+}
+
+fn class_name(window: HWND) -> String {
+    let mut buffer = [0u16; 64];
+    let length = unsafe { GetClassNameW(window, &mut buffer) } as usize;
+    String::from_utf16_lossy(&buffer[..length])
+}
+
+const SHELL_CLASSES: [&str; 4] = ["Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"];
+
+pub fn fullscreen_on(monitor: Rect) -> bool {
+    let foreground = unsafe { GetForegroundWindow() };
+    if foreground.is_invalid() || SHELL_CLASSES.contains(&class_name(foreground).as_str()) {
+        return false;
+    }
+    window_rect(foreground).is_some_and(|rect| covers(rect, monitor))
 }
 
 pub fn taskbar_autohide() -> bool {
@@ -69,7 +138,7 @@ fn tray() -> Option<HWND> {
 
 pub struct StartButton {
     automation: IUIAutomation,
-    element: RefCell<Option<IUIAutomationElement>>,
+    elements: RefCell<HashMap<isize, IUIAutomationElement>>,
 }
 
 impl StartButton {
@@ -77,13 +146,13 @@ impl StartButton {
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             let automation: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok()?;
-            Some(Self { automation, element: RefCell::new(None) })
+            Some(Self { automation, elements: RefCell::new(HashMap::new()) })
         }
     }
 
-    fn find(&self) -> Option<IUIAutomationElement> {
+    fn find(&self, tray: isize) -> Option<IUIAutomationElement> {
         unsafe {
-            let root = self.automation.ElementFromHandle(tray()?).ok()?;
+            let root = self.automation.ElementFromHandle(hwnd(tray)).ok()?;
             let condition = self.automation.CreateTrueCondition().ok()?;
             let all = root.FindAll(TreeScope_Descendants, &condition).ok()?;
             for index in 0..all.Length().ok()? {
@@ -101,30 +170,25 @@ impl StartButton {
         (rect.right > rect.left).then_some(rect.left)
     }
 
-    pub fn left(&self) -> Option<i32> {
-        if let Some(left) = self.element.borrow().as_ref().and_then(Self::read) {
+    pub fn left(&self, tray: isize) -> Option<i32> {
+        if let Some(left) = self.elements.borrow().get(&tray).and_then(Self::read) {
             return Some(left);
         }
-        let element = self.find()?;
+        let element = self.find(tray)?;
         let left = Self::read(&element);
-        *self.element.borrow_mut() = Some(element);
+        self.elements.borrow_mut().insert(tray, element);
         left
     }
-}
 
-pub fn own_by_taskbar(raw: isize) {
-    if let Some(tray) = tray() {
-        unsafe {
-            SetWindowLongPtrW(hwnd(raw), GWLP_HWNDPARENT, tray.0 as isize);
-        }
+    pub fn forget(&self, keep: &[isize]) {
+        self.elements.borrow_mut().retain(|tray, _| keep.contains(tray));
     }
 }
 
-pub fn fullscreen_busy() -> bool {
-    matches!(
-        unsafe { SHQueryUserNotificationState() },
-        Ok(state) if state == QUNS_BUSY || state == QUNS_RUNNING_D3D_FULL_SCREEN || state == QUNS_PRESENTATION_MODE
-    )
+pub fn own_by_taskbar(raw: isize, tray: isize) {
+    unsafe {
+        SetWindowLongPtrW(hwnd(raw), GWLP_HWNDPARENT, tray);
+    }
 }
 
 pub fn place(raw: isize, rect: Rect) {
@@ -166,6 +230,35 @@ mod tests {
     use super::*;
 
     const BOTTOM: Rect = Rect { left: 0, top: 1032, right: 1920, bottom: 1080 };
+    const PRIMARY: Rect = Rect { left: 0, top: 0, right: 1920, bottom: 1080 };
+    const ABOVE: Rect = Rect { left: 0, top: -1080, right: 1920, bottom: 0 };
+
+    #[test]
+    fn monitor_above_primary_still_places() {
+        let taskbar = Rect { left: 0, top: -48, right: 1920, bottom: 0 };
+        assert_eq!(widget_rect(taskbar, ABOVE, Some(800), 12), Some(Rect { left: 12, top: -48, right: 788, bottom: 0 }));
+    }
+
+    #[test]
+    fn secondary_left_monitor_places() {
+        let monitor = Rect { left: -1920, top: 0, right: 0, bottom: 1080 };
+        let taskbar = Rect { left: -1920, top: 1032, right: 0, bottom: 1080 };
+        assert_eq!(widget_rect(taskbar, monitor, Some(-1312), 12), Some(Rect { left: -1908, top: 1032, right: -1324, bottom: 1080 }));
+    }
+
+    #[test]
+    fn covers_needs_whole_monitor() {
+        assert!(covers(PRIMARY, PRIMARY));
+        assert!(covers(Rect { left: -8, top: -8, right: 1928, bottom: 1088 }, PRIMARY));
+        assert!(!covers(Rect { left: 0, top: 0, right: 1920, bottom: 1032 }, PRIMARY));
+    }
+
+    #[test]
+    fn reconcile_creates_and_destroys() {
+        let existing = vec!["bar-1".to_string(), "bar-2".to_string()];
+        let wanted = vec!["bar-2".to_string(), "bar-3".to_string()];
+        assert_eq!(reconcile(&existing, &wanted), (vec!["bar-3".to_string()], vec!["bar-1".to_string()]));
+    }
 
     #[test]
     fn height_scales_with_dpi() {
@@ -176,22 +269,22 @@ mod tests {
 
     #[test]
     fn fills_space_up_to_start_button() {
-        assert_eq!(widget_rect(BOTTOM, Some(800), 12), Some(Rect { left: 12, top: 1032, right: 788, bottom: 1080 }));
+        assert_eq!(widget_rect(BOTTOM, PRIMARY, Some(800), 12), Some(Rect { left: 12, top: 1032, right: 788, bottom: 1080 }));
     }
 
     #[test]
     fn unknown_start_uses_a_third() {
-        assert_eq!(widget_rect(BOTTOM, None, 12).unwrap().right, 640);
+        assert_eq!(widget_rect(BOTTOM, PRIMARY, None, 12).unwrap().right, 640);
     }
 
     #[test]
     fn taskbar_on_top_gives_none() {
-        assert_eq!(widget_rect(Rect { left: 0, top: 0, right: 1920, bottom: 48 }, Some(800), 12), None);
+        assert_eq!(widget_rect(Rect { left: 0, top: 0, right: 1920, bottom: 48 }, PRIMARY, Some(800), 12), None);
     }
 
     #[test]
     fn vertical_taskbar_gives_none() {
-        assert_eq!(widget_rect(Rect { left: 1872, top: 0, right: 1920, bottom: 1080 }, Some(800), 12), None);
+        assert_eq!(widget_rect(Rect { left: 1872, top: 0, right: 1920, bottom: 1080 }, PRIMARY, Some(800), 12), None);
     }
 
     #[test]
@@ -210,6 +303,6 @@ mod tests {
 
     #[test]
     fn too_narrow_gives_none() {
-        assert_eq!(widget_rect(BOTTOM, Some(40), 12), None);
+        assert_eq!(widget_rect(BOTTOM, PRIMARY, Some(40), 12), None);
     }
 }

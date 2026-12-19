@@ -3,7 +3,7 @@
   "identifier": "default",
   "description": "Capability for the bar and panel windows",
   "windows": [
-    "bar",
+    "bar-*",
     "panel"
   ],
   "permissions": [

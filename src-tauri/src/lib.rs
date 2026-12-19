@@ -102,7 +102,7 @@ fn hide_panel_window(app: &AppHandle) {
         let mut runtime = state.panel.lock().unwrap();
         let closed = runtime.kind.take();
         if let Some(kind) = closed {
-            runtime.last_hidden = Some((kind, now_ms()));
+            runtime.last_hidden = Some((kind, runtime.anchor_bar.clone(), now_ms()));
         }
         closed
     };
@@ -177,7 +177,7 @@ const MENU_AUTOSTART: &str = "autostart";
 const MENU_QUIT: &str = "quit";
 
 #[tauri::command]
-fn show_menu(app: AppHandle) -> Result<(), String> {
+fn show_menu(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
     use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
     let current = settings(&app);
     let check = |id: &str, label: &str, on: bool| CheckMenuItem::with_id(&app, id, label, true, on, None::<&str>);
@@ -198,11 +198,10 @@ fn show_menu(app: AppHandle) -> Result<(), String> {
         )
     };
     let menu = build().map_err(|e| e.to_string())?;
-    let bar = app.get_webview_window("bar").ok_or("sem barra")?;
-    if let Ok(hwnd) = bar.hwnd() {
+    if let Ok(hwnd) = window.hwnd() {
         focus::focus_window(hwnd.0 as isize);
     }
-    bar.popup_menu(&menu).map_err(|e| e.to_string())
+    window.popup_menu(&menu).map_err(|e| e.to_string())
 }
 
 fn apply_autostart(app: &AppHandle, on: bool) {
@@ -304,23 +303,29 @@ fn panel_window(app: &AppHandle) -> Option<WebviewWindow> {
 }
 
 #[tauri::command]
-async fn toggle_panel(app: AppHandle, kind: PanelKind, anchor_x: f64) -> Result<(), String> {
-    let Some(bar) = app.get_webview_window("bar") else {
-        return Ok(());
-    };
+async fn toggle_panel(app: AppHandle, window: WebviewWindow, kind: PanelKind, anchor_x: f64) -> Result<(), String> {
+    open_panel(&app, &window, kind, anchor_x);
+    Ok(())
+}
+
+fn open_panel(app: &AppHandle, bar: &WebviewWindow, kind: PanelKind, anchor_x: f64) {
+    let label = bar.label().to_string();
     let existing = app.get_webview_window("panel");
     let (open_same, blocked) = {
         let state = app.state::<State>();
         let runtime = state.panel.lock().unwrap();
         let visible = existing.as_ref().is_some_and(|p| p.is_visible().unwrap_or(false));
-        (runtime.kind == Some(kind) && visible, panel::reopen_blocked(runtime.last_hidden, kind, now_ms()))
+        (
+            runtime.kind == Some(kind) && runtime.anchor_bar == label && visible,
+            panel::reopen_blocked(runtime.last_hidden.as_ref(), kind, &label, now_ms()),
+        )
     };
     if blocked {
-        return Ok(());
+        return;
     }
     if open_same {
-        hide_panel_window(&app);
-        return Ok(());
+        hide_panel_window(app);
+        return;
     }
     let scale = bar.scale_factor().unwrap_or(1.0);
     {
@@ -328,19 +333,20 @@ async fn toggle_panel(app: AppHandle, kind: PanelKind, anchor_x: f64) -> Result<
         let mut runtime = state.panel.lock().unwrap();
         runtime.kind = Some(kind);
         runtime.anchor_x = (anchor_x * scale).round() as i32;
+        runtime.anchor_bar = label;
         runtime.pending_show = true;
     }
     if existing.is_some() {
         let _ = app.emit_to("panel", "panel-kind", kind);
-    } else if panel_window(&app).is_none() {
+    } else if panel_window(app).is_none() {
         app.state::<State>().panel.lock().unwrap().kind = None;
     }
-    Ok(())
 }
 
 #[tauri::command]
 fn panel_height(app: AppHandle, height: f64) {
-    let (Some(panel), Some(bar)) = (app.get_webview_window("panel"), app.get_webview_window("bar")) else {
+    let anchor_bar = app.state::<State>().panel.lock().unwrap().anchor_bar.clone();
+    let (Some(panel), Some(bar)) = (app.get_webview_window("panel"), app.get_webview_window(&anchor_bar)) else {
         return;
     };
     let (Ok(position), Ok(size), Ok(Some(monitor))) = (bar.outer_position(), bar.outer_size(), bar.current_monitor()) else {
@@ -505,38 +511,90 @@ fn start_pollers(app: &AppHandle, config: Config) {
     });
 }
 
-fn start_placement(window: WebviewWindow) {
-    let Ok(hwnd) = window.hwnd() else {
+fn create_bar(app: &AppHandle, label: &str, tray: isize) {
+    let Some(mut config) = app.config().app.windows.iter().find(|w| w.label == "bar").cloned() else {
         return;
     };
-    let raw = hwnd.0 as isize;
-    placement::prepare_window(raw);
-    placement::own_by_taskbar(raw);
+    config.label = label.to_string();
+    let Ok(builder) = tauri::WebviewWindowBuilder::from_config(app, &config) else {
+        return;
+    };
+    let Ok(window) = builder.build() else {
+        return;
+    };
+    if let Ok(hwnd) = window.hwnd() {
+        let raw = hwnd.0 as isize;
+        placement::prepare_window(raw);
+        placement::own_by_taskbar(raw, tray);
+    }
+}
+
+fn remove_bar(app: &AppHandle, label: &str) {
+    let anchored = app.state::<State>().panel.lock().unwrap().anchor_bar == label;
+    if anchored {
+        hide_panel_window(app);
+    }
+    if let Some(window) = app.get_webview_window(label) {
+        let _ = window.destroy();
+    }
+}
+
+fn start_placement(app: &AppHandle) {
+    let app = app.clone();
     std::thread::spawn(move || {
         let start_button = placement::StartButton::new();
-        let mut start_left = None;
-        let mut placed: Option<placement::Rect> = None;
+        let mut start_left: HashMap<isize, i32> = HashMap::new();
+        let mut placed: HashMap<String, placement::Rect> = HashMap::new();
         loop {
-            start_left = placement::keep_last_good(start_left, start_button.as_ref().and_then(|b| b.left()));
-            let scale = window.scale_factor().unwrap_or(1.0);
-            let margin = placement::scaled_height(MARGIN, scale);
-            let target = if placement::should_show(placement::fullscreen_busy(), placement::taskbar_autohide()) {
-                placement::taskbar_rect().and_then(|t| placement::widget_rect(t, start_left, margin))
-            } else {
-                None
-            };
-            match target {
-                None => {
-                    if placed.is_some() {
-                        placement::hide(raw);
-                        placed = None;
+            let bars = placement::taskbars(settings(&app).monitors);
+            let wanted: Vec<String> = bars.iter().map(|t| placement::bar_label(t.hwnd)).collect();
+            let existing: Vec<String> = app.webview_windows().into_keys().filter(|label| label.starts_with("bar-")).collect();
+            let (create, destroy) = placement::reconcile(&existing, &wanted);
+            for label in destroy {
+                placed.remove(&label);
+                remove_bar(&app, &label);
+            }
+            for taskbar in bars.iter().filter(|t| create.contains(&placement::bar_label(t.hwnd))) {
+                create_bar(&app, &placement::bar_label(taskbar.hwnd), taskbar.hwnd);
+            }
+            let trays: Vec<isize> = bars.iter().map(|t| t.hwnd).collect();
+            start_left.retain(|tray, _| trays.contains(tray));
+            if let Some(button) = &start_button {
+                button.forget(&trays);
+            }
+            let autohide = placement::taskbar_autohide();
+            for taskbar in &bars {
+                let label = placement::bar_label(taskbar.hwnd);
+                let Some(window) = app.get_webview_window(&label) else {
+                    continue;
+                };
+                let Ok(hwnd) = window.hwnd() else {
+                    continue;
+                };
+                let raw = hwnd.0 as isize;
+                let read = start_button.as_ref().and_then(|b| b.left(taskbar.hwnd));
+                if let Some(left) = placement::keep_last_good(start_left.get(&taskbar.hwnd).copied(), read) {
+                    start_left.insert(taskbar.hwnd, left);
+                }
+                let scale = window.scale_factor().unwrap_or(1.0);
+                let margin = placement::scaled_height(MARGIN, scale);
+                let target = if placement::should_show(placement::fullscreen_on(taskbar.monitor), autohide) {
+                    placement::widget_rect(taskbar.rect, taskbar.monitor, start_left.get(&taskbar.hwnd).copied(), margin)
+                } else {
+                    None
+                };
+                match target {
+                    None => {
+                        if placed.remove(&label).is_some() {
+                            placement::hide(raw);
+                        }
                     }
+                    Some(rect) if placed.get(&label) != Some(&rect) => {
+                        placement::place(raw, rect);
+                        placed.insert(label, rect);
+                    }
+                    Some(_) => placement::keep_on_top(raw),
                 }
-                Some(rect) if placed != Some(rect) => {
-                    placement::place(raw, rect);
-                    placed = Some(rect);
-                }
-                Some(_) => placement::keep_on_top(raw),
             }
             std::thread::sleep(Duration::from_millis(500));
         }
@@ -564,9 +622,7 @@ pub fn run() {
             start_pollers(app.handle(), config.clone());
             start_media(app.handle());
             start_updater(app.handle());
-            if let Some(window) = app.get_webview_window("bar") {
-                start_placement(window);
-            }
+            start_placement(app.handle());
             Ok(())
         })
         .run(tauri::generate_context!())

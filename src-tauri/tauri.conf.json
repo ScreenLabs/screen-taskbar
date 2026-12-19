@@ -14,6 +14,7 @@
     "windows": [
       {
         "label": "bar",
+        "create": false,
         "title": "Screen Taskbar",
         "width": 800,
         "height": 28,
