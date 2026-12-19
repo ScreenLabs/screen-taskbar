@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { Island, islandPlayer } from "./island";
 import { BarSettings, Chip, MediaInfo, ScreenStatus, SystemStats, applyFit, applySettings, renderMedia, renderMic, ObsStatus, renderObs, UpdateOffer, updateTooltip, renderOrca, renderScreen, renderSystem } from "./render";
 
 interface Snapshot {
@@ -115,6 +116,11 @@ async function start() {
     }),
   );
   showChips(demo ? demoChips() : snapshot.chips);
+  const island = islandPlayer(document.getElementById("island")!, (shown) => {
+    if (shown.kind === "live" || shown.kind === "rec") invoke("focus_obs");
+    else if (shown.kind !== "update") togglePanel("orca", orcaEl);
+  });
+  await listen<Island>("island", (e) => island.push(e.payload));
 
   await listen<SystemStats>("system", (e) => showStats(e.payload));
   await listen<ScreenStatus>("screen", (e) => {

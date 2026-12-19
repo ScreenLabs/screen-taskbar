@@ -357,3 +357,84 @@ body.compact #orca-done .text {
     box-shadow: 0 0 0 0 rgba(255, 59, 59, 0);
   }
 }
+
+.island {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  bottom: 4px;
+  z-index: 2;
+  box-sizing: border-box;
+  max-width: min(420px, calc(100% - 8px));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px 0 12px;
+  border-radius: 999px;
+  background: #141414;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+  color: #ededeb;
+  font-family: "Segoe UI Variable", "Segoe UI", sans-serif;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+  opacity: 0;
+  clip-path: inset(0 100% 0 0 round 999px);
+  transition: clip-path 350ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 200ms ease;
+}
+
+.island.open {
+  opacity: 1;
+  clip-path: inset(0 0 0 0 round 999px);
+}
+
+.island-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.island[data-kind="waiting"] .island-dot {
+  background: #ff9f43;
+}
+
+.island[data-kind="done"] .island-dot,
+.island[data-kind="update"] .island-dot {
+  background: #3ccf7a;
+}
+
+.island[data-kind="failed"] .island-dot,
+.island[data-kind="live"] .island-dot,
+.island[data-kind="rec"] .island-dot {
+  background: #ff5d5d;
+}
+
+.island-title {
+  flex: none;
+  font-weight: 600;
+}
+
+.island-body {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: rgba(237, 237, 235, 0.6);
+}
+
+#widgets {
+  transition: opacity 200ms ease;
+}
+
+body.island-open #widgets {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .island {
+    clip-path: none;
+    transition: opacity 200ms ease;
+  }
+}
