@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { BarSettings, Chip, MediaInfo, ScreenStatus, SystemStats, applyFit, applySettings, renderMedia, renderMic, renderOrca, renderScreen, renderSystem } from "./render";
+import { BarSettings, Chip, MediaInfo, ScreenStatus, SystemStats, applyFit, applySettings, renderMedia, renderMic, UpdateOffer, updateTooltip, renderOrca, renderScreen, renderSystem } from "./render";
 
 interface Snapshot {
   system: SystemStats | null;
@@ -8,7 +8,7 @@ interface Snapshot {
   chips: Chip[];
   media: MediaInfo | null;
   settings: BarSettings;
-  update: string | null;
+  update: UpdateOffer | null;
   mic: boolean | null;
 }
 
@@ -62,11 +62,11 @@ function showStats(next: SystemStats) {
   fit();
 }
 
-function showUpdate(version: string | null) {
-  updateEl.hidden = version === null;
+function showUpdate(offer: UpdateOffer | null) {
+  updateEl.hidden = offer === null;
   updateEl.disabled = false;
   updateEl.textContent = "↑ Atualizar";
-  if (version) updateEl.title = `Versão ${version} disponível. Clique pra atualizar agora.`;
+  if (offer) updateEl.title = updateTooltip(offer.version, offer.notes);
   fit();
 }
 
@@ -93,7 +93,7 @@ async function start() {
   renderScreen(screenEl, snapshot.screen);
   showUpdate(snapshot.update);
   updateEl.addEventListener("click", () => invoke("install_update"));
-  await listen<string | null>("update", (e) => showUpdate(e.payload));
+  await listen<UpdateOffer | null>("update", (e) => showUpdate(e.payload));
   await listen<string>("update-installing", (e) => showInstalling(e.payload));
   renderMedia(mediaEl, snapshot.media);
   renderMic(micEl, snapshot.mic);

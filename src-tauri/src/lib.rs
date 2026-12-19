@@ -37,8 +37,19 @@ struct Snapshot {
     chips: Vec<Chip>,
     media: Option<media::MediaInfo>,
     settings: BarSettings,
-    update: Option<String>,
+    update: Option<UpdateOffer>,
     mic: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+struct UpdateOffer {
+    version: String,
+    notes: Option<String>,
+}
+
+fn update_offer(version: &str, body: Option<&str>) -> UpdateOffer {
+    let notes = body.map(str::trim).filter(|text| !text.is_empty()).map(String::from);
+    UpdateOffer { version: version.to_string(), notes }
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -149,8 +160,9 @@ fn offer_update(app: &AppHandle, update: tauri_plugin_updater::Update) -> String
     if pending.as_ref().is_none_or(|(current, _)| current.version != version) {
         *pending = Some((update, now_ms()));
     }
-    state.snapshot.lock().unwrap().update = Some(version.clone());
-    let _ = app.emit("update", Some(version.clone()));
+    let offer = update_offer(&version, pending.as_ref().and_then(|(update, _)| update.body.as_deref()));
+    state.snapshot.lock().unwrap().update = Some(offer.clone());
+    let _ = app.emit("update", Some(offer));
     version
 }
 
@@ -169,7 +181,7 @@ fn install_pending(app: &AppHandle) {
             handle.restart();
         }
         handle.state::<State>().installing.store(false, Ordering::SeqCst);
-        let _ = handle.emit("update", Some(update.version.clone()));
+        let _ = handle.emit("update", Some(update_offer(&update.version, update.body.as_deref())));
     });
 }
 
@@ -766,6 +778,13 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn update_offer_trims_notes() {
+        assert_eq!(update_offer("0.4.0", Some("  \n ")).notes, None);
+        assert_eq!(update_offer("0.4.0", None).notes, None);
+        assert_eq!(update_offer("0.4.0", Some("\n- Mic\n")).notes.as_deref(), Some("- Mic"));
+    }
 
     #[test]
     fn bar_settings_carries_order_and_compact() {

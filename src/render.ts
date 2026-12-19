@@ -324,6 +324,21 @@ function updateLeads(orca: HTMLElement) {
   });
 }
 
+export interface UpdateOffer {
+  version: string;
+  notes: string | null;
+}
+
+export function updateTooltip(version: string, notes: string | null): string {
+  const lines = (notes ?? "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .map((line) => line.replace(/^[-*]\s+/, "• "));
+  if (lines.length === 0) return `Versão ${version} disponível. Clique pra atualizar agora.`;
+  return `Versão ${version} disponível\n\n${lines.join("\n")}\n\nClique pra atualizar agora.`;
+}
+
 export function renderMic(el: HTMLElement, muted: boolean | null) {
   el.hidden = muted === null;
   el.classList.toggle("muted", muted === true);
