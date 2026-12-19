@@ -1,3 +1,4 @@
+import { type PartId, type Parts, partOn } from "./parts";
 import { Lang, formatNumber, texts } from "./i18n";
 
 export type ChipState = "waiting" | "working" | "done";
@@ -42,9 +43,9 @@ export interface SystemStats {
 
 const KB = 1024;
 const MB = 1024 * 1024;
-export function formatRate(bps: number, compact: boolean): string {
+export function formatRate(bps: number, unit: boolean): string {
   const mb = bps / MB;
-  if (compact) return formatNumber(mb, 1);
+  if (!unit) return formatNumber(mb, 1);
   if (bps < MB) return `${Math.round(bps / KB)} KB/s`;
   return mb < 10 ? `${formatNumber(mb, 1)} MB/s` : `${Math.round(mb)} MB/s`;
 }
@@ -180,22 +181,23 @@ function setPart(root: HTMLElement, selector: string, count: number, text: strin
   setText(el.querySelector(".text")!, text);
 }
 
-export function orcaTexts(ind: Indicator, compact: boolean): { waiting: string; working: string; done: string } {
-  if (compact) return { waiting: `${ind.waiting}`, working: `${ind.working}`, done: `${ind.done}` };
+export function orcaTexts(ind: Indicator, words: { waiting: boolean; working: boolean; done: boolean }): { waiting: string; working: string; done: string } {
   return {
-    waiting: texts().countWaiting(ind.waiting),
-    working: texts().countWorking(ind.working),
-    done: texts().countDone(ind.done),
+    waiting: words.waiting ? texts().countWaiting(ind.waiting) : `${ind.waiting}`,
+    working: words.working ? texts().countWorking(ind.working) : `${ind.working}`,
+    done: words.done ? texts().countDone(ind.done) : `${ind.done}`,
   };
 }
 
-export function renderOrca(root: HTMLElement, chips: Chip[], nowMs: number, compact = false) {
+const ALL_WORDS = { waiting: true, working: true, done: true };
+
+export function renderOrca(root: HTMLElement, chips: Chip[], nowMs: number, parts: Parts = {}) {
   const ind = indicator(chips, nowMs);
-  const texts = orcaTexts(ind, compact);
-  setPart(root, "#orca-waiting", ind.waiting, texts.waiting);
-  setPart(root, "#orca-working", ind.working, texts.working);
-  setPart(root, "#orca-done", ind.done, texts.done);
-  const full = orcaTexts(ind, false);
+  const texts = orcaTexts(ind, { waiting: partOn(parts, "orca.waiting.word"), working: partOn(parts, "orca.working.word"), done: partOn(parts, "orca.done.word") });
+  setPart(root, "#orca-waiting", partOn(parts, "orca.waiting") ? ind.waiting : 0, texts.waiting);
+  setPart(root, "#orca-working", partOn(parts, "orca.working") ? ind.working : 0, texts.working);
+  setPart(root, "#orca-done", partOn(parts, "orca.done") ? ind.done : 0, texts.done);
+  const full = orcaTexts(ind, ALL_WORDS);
   root.title = [ind.waiting ? full.waiting : "", ind.working ? full.working : "", ind.done ? full.done : ""].filter(Boolean).join(" · ");
   root.querySelector("#orca-waiting")!.classList.toggle("overdue", ind.overdue);
   root.hidden = chips.length === 0;
@@ -252,7 +254,7 @@ export function moveItem<T>(list: T[], from: number, to: number): T[] {
 export interface BarSettings {
   show: Show;
   order: Widget[];
-  compact: boolean;
+  parts: Parts;
   accent: AccentSetting;
   visualizer: boolean;
   lang: Lang;
@@ -359,8 +361,13 @@ export function applyOrder(root: HTMLElement, order: Widget[]) {
 export function applySettings(root: HTMLElement, settings: BarSettings) {
   applyShow(root, settings.show);
   applyOrder(root, settings.order);
-  document.body.classList.toggle("compact", settings.compact);
+  applyParts(root, settings.parts ?? {});
   applyAccent(document.documentElement, settings.accent);
+}
+
+export function applyParts(root: HTMLElement, parts: Parts) {
+  for (const el of root.querySelectorAll<HTMLElement | SVGElement>("[data-part]")) el.toggleAttribute("data-part-off", !partOn(parts, el.getAttribute("data-part") as PartId));
+  root.querySelector("#net")?.toggleAttribute("data-no-unit", !partOn(parts, "net.unit"));
 }
 
 export function applyShow(root: HTMLElement, show: Show) {
@@ -424,12 +431,16 @@ function obsPart(text: string, on: boolean): HTMLElement {
   return part;
 }
 
-export function renderObs(el: HTMLElement, status: ObsStatus | null) {
+function obsText(label: string, ms: number, parts: Parts): string {
+  return [partOn(parts, "obs.label") ? label : "", partOn(parts, "obs.time") ? formatDuration(ms) : ""].filter(Boolean).join(" ");
+}
+
+export function renderObs(el: HTMLElement, status: ObsStatus | null, settings: Parts = {}) {
   el.hidden = status === null;
   if (!status) return;
   const parts: HTMLElement[] = [];
-  if (status.streaming) parts.push(obsPart(`LIVE ${formatDuration(status.streamMs)}`, true));
-  if (status.recording) parts.push(obsPart(`REC ${formatDuration(status.recordMs)}`, true));
+  if (status.streaming) parts.push(obsPart(obsText("LIVE", status.streamMs, settings), true));
+  if (status.recording) parts.push(obsPart(obsText("REC", status.recordMs, settings), true));
   const live = parts.length > 0;
   el.classList.toggle("live", live);
   el.replaceChildren(...(live ? parts : [obsPart("OBS", false)]));
@@ -457,7 +468,7 @@ function setMeter(root: HTMLElement, meterId: string, valueId: string, value: st
   meter.title = title;
 }
 
-export function renderSystem(root: HTMLElement, stats: SystemStats, compact = false) {
+export function renderSystem(root: HTMLElement, stats: SystemStats, parts: Parts = {}) {
   setMeter(root, "cpu-meter", "cpu", `${stats.cpuPercent}%`, `CPU ${stats.cpuPercent}%`);
   setMeter(root, "ram-meter", "ram", `${stats.ramUsedGb} GB`, `RAM ${stats.ramUsedGb} GB`);
   const gpu = root.querySelector<HTMLElement>("#gpu-meter")!;
@@ -466,8 +477,8 @@ export function renderSystem(root: HTMLElement, stats: SystemStats, compact = fa
   const net = root.querySelector<HTMLElement>("#net")!;
   net.hidden = stats.net === null;
   if (stats.net !== null) {
-    setText(net.querySelector("#net-down")!, formatRate(stats.net.downBps, compact));
-    setText(net.querySelector("#net-up")!, formatRate(stats.net.upBps, compact));
+    setText(net.querySelector("#net-down")!, formatRate(stats.net.downBps, partOn(parts, "net.unit")));
+    setText(net.querySelector("#net-up")!, formatRate(stats.net.upBps, partOn(parts, "net.unit")));
     net.title = `↓ ${formatRate(stats.net.downBps, false)} ↑ ${formatRate(stats.net.upBps, false)}`;
   }
 }

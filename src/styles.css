@@ -133,7 +133,7 @@ body {
 }
 
 .icon {
-  display: none;
+  display: block;
   flex: none;
   width: 13px;
   height: 13px;
@@ -159,22 +159,13 @@ body {
   min-width: 8.5ch;
 }
 
-body.compact .word,
-body.compact #media-title {
-  display: none;
+[data-part-off] {
+  display: none !important;
 }
 
-body.compact .icon {
-  display: block;
-}
-
-body.compact #net-down,
-body.compact #net-up {
+#net[data-no-unit] #net-down,
+#net[data-no-unit] #net-up {
   min-width: 4ch;
-}
-
-body.compact #orca-done .text {
-  opacity: 0.6;
 }
 
 #ram-meter {

@@ -1,3 +1,4 @@
+import type { Parts } from "./parts";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ISLAND_HOLD_MS, Island, islandPlayer, islandSlot } from "./island";
@@ -46,7 +47,7 @@ const demo = import.meta.env.DEV && new URLSearchParams(location.search).has("de
 
 const updateEl = document.getElementById("update") as HTMLButtonElement;
 let chips: Chip[] = [];
-let compact = false;
+let parts: Parts = {};
 let stats: SystemStats | null = null;
 let mic: boolean | null = null;
 let trayCount = 0;
@@ -65,13 +66,13 @@ function fit() {
 
 function showChips(next: Chip[]) {
   chips = next;
-  renderOrca(orcaEl, chips, Date.now(), compact);
+  renderOrca(orcaEl, chips, Date.now(), parts);
   fit();
 }
 
 function showStats(next: SystemStats) {
   stats = next;
-  renderSystem(root, stats, compact);
+  renderSystem(root, stats, parts);
   fit();
 }
 
@@ -108,7 +109,7 @@ function showMic(next: boolean | null) {
 
 function showObs(next: ObsStatus | null) {
   obs = next;
-  renderObs(obsEl, obs);
+  renderObs(obsEl, obs, parts);
   fit();
 }
 
@@ -127,7 +128,7 @@ function showSpectrum() {
 }
 
 function showSettings(settings: BarSettings) {
-  compact = settings.compact;
+  parts = settings.parts ?? {};
   visualizer = settings.visualizer;
   setLang(settings.lang);
   localize(document);
@@ -135,11 +136,11 @@ function showSettings(settings: BarSettings) {
   applySettings(root, settings);
   renderUpdate();
   renderMic(micEl, mic);
-  renderObs(obsEl, obs);
+  renderObs(obsEl, obs, parts);
   renderTrayCount(trayEl, trayCount);
   if (screen) renderScreen(screenEl, screen);
-  if (stats) renderSystem(root, stats, compact);
-  renderOrca(orcaEl, chips, Date.now(), compact);
+  if (stats) renderSystem(root, stats, parts);
+  renderOrca(orcaEl, chips, Date.now(), parts);
   fit();
 }
 

@@ -15,7 +15,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 const show = { chats: true, orca: true, t3: true, screen: true, system: true, gpu: true, network: true, media: true, mic: true, obs: true };
-const settings = { show, order: ["orca", "screen", "system", "gpu", "network", "media", "mic", "obs"], compact: false, accent: "padrao", lang: "pt" };
+const settings = { show, order: ["orca", "screen", "system", "gpu", "network", "media", "mic", "obs"], parts: {}, accent: "padrao", lang: "pt" };
 const waiting = { source: "orca", id: "a", title: "Loja", state: "waiting", updatedAtMs: Date.now(), kind: "chat", repo: "", workspace: "", lastMessage: "", canReply: true, failed: false };
 
 function text(id: string): string {
@@ -64,5 +64,14 @@ describe("bar window", () => {
     expect(text("update")).toBe("Atualizando…");
     expect(document.getElementById("update")!.title).toBe("Instalando a versão 0.6.0");
     expect((document.getElementById("update") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("hides the pieces the settings turn off", () => {
+    tauri.handlers.get("settings")!({ payload: { ...settings, parts: { "screen.word": false, "orca.waiting.word": false } } });
+    expect(document.getElementById("online-word")!.hasAttribute("data-part-off")).toBe(true);
+    expect(text("orca-waiting")).toBe("1");
+    tauri.handlers.get("settings")!({ payload: settings });
+    expect(document.getElementById("online-word")!.hasAttribute("data-part-off")).toBe(false);
+    expect(text("orca-waiting")).toBe("1 esperando você");
   });
 });

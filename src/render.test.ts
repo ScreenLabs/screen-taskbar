@@ -119,23 +119,26 @@ describe("formatClock", () => {
 });
 
 describe("formatRate", () => {
-  it("formats full", () => {
-    expect(formatRate(0, false)).toBe("0 KB/s");
-    expect(formatRate(120 * 1024, false)).toBe("120 KB/s");
-    expect(formatRate(2.4 * 1024 * 1024, false)).toBe("2,4 MB/s");
-    expect(formatRate(12.6 * 1024 * 1024, false)).toBe("13 MB/s");
+  it("formats with the unit", () => {
+    expect(formatRate(0, true)).toBe("0 KB/s");
+    expect(formatRate(120 * 1024, true)).toBe("120 KB/s");
+    expect(formatRate(2.4 * 1024 * 1024, true)).toBe("2,4 MB/s");
+    expect(formatRate(12.6 * 1024 * 1024, true)).toBe("13 MB/s");
+    expect(formatRate(5 * 1024 * 1024, true)).toBe("5,0 MB/s");
   });
-  it("formats compact", () => {
-    expect(formatRate(0, true)).toBe("0,0");
-    expect(formatRate(120 * 1024, true)).toBe("0,1");
-    expect(formatRate(12 * 1024 * 1024, true)).toBe("12,0");
+  it("formats without the unit", () => {
+    expect(formatRate(0, false)).toBe("0,0");
+    expect(formatRate(120 * 1024, false)).toBe("0,1");
+    expect(formatRate(12 * 1024 * 1024, false)).toBe("12,0");
+    expect(formatRate(5 * 1024 * 1024, false)).toBe("5,0");
   });
 });
 
 describe("orcaTexts", () => {
   const ind = { waiting: 1, working: 7, done: 2, overdue: false };
-  it("words when full", () => expect(orcaTexts(ind, false)).toEqual({ waiting: "1 esperando você", working: "7 rodando", done: "2 terminaram" }));
-  it("counts when compact", () => expect(orcaTexts(ind, true)).toEqual({ waiting: "1", working: "7", done: "2" }));
+  it("words when full", () => expect(orcaTexts(ind, { waiting: true, working: true, done: true })).toEqual({ waiting: "1 esperando você", working: "7 rodando", done: "2 terminaram" }));
+  it("drops only the words turned off", () =>
+    expect(orcaTexts(ind, { waiting: true, working: false, done: true })).toEqual({ waiting: "1 esperando você", working: "7", done: "2 terminaram" }));
 });
 
 describe("applyOrder", () => {
@@ -184,16 +187,16 @@ describe("English", () => {
 
   it("counters", () => {
     setLang("en");
-    expect(orcaTexts({ waiting: 1, working: 7, done: 2, overdue: false }, false)).toEqual({ waiting: "1 waiting for you", working: "7 running", done: "2 finished" });
-    expect(orcaTexts({ waiting: 0, working: 0, done: 1, overdue: false }, false).done).toBe("1 finished");
+    expect(orcaTexts({ waiting: 1, working: 7, done: 2, overdue: false }, { waiting: true, working: true, done: true })).toEqual({ waiting: "1 waiting for you", working: "7 running", done: "2 finished" });
+    expect(orcaTexts({ waiting: 0, working: 0, done: 1, overdue: false }, { waiting: true, working: true, done: true }).done).toBe("1 finished");
   });
 
   it("sections and numbers", () => {
     setLang("en");
     expect(panelSections([chip("waiting", NOW), chip("working", NOW), chip("done", NOW)]).map((s) => s.title)).toEqual(["Waiting for you", "Running", "Finished"]);
     expect(formatMemory(1536)).toBe("1.5 GB");
-    expect(formatRate(1.5 * 1024 * 1024, false)).toBe("1.5 MB/s");
-    expect(formatRate(1.5 * 1024 * 1024, true)).toBe("1.5");
+    expect(formatRate(1.5 * 1024 * 1024, true)).toBe("1.5 MB/s");
+    expect(formatRate(1.5 * 1024 * 1024, false)).toBe("1.5");
     expect(formatOnline(1234)).toBe("1,234");
   });
 });

@@ -1,0 +1,87 @@
+import indexHtml from "../index.html?raw";
+import { beforeEach, describe, expect, it } from "vitest";
+import { setLang } from "./i18n";
+import { applyParts, renderObs, renderOrca } from "./render";
+
+function bar(): HTMLElement {
+  document.body.innerHTML = indexHtml.slice(indexHtml.indexOf("<body>") + 6, indexHtml.indexOf("</body>"));
+  return document.getElementById("widgets")!;
+}
+
+function chip(state: "waiting" | "working" | "done") {
+  return { source: "orca" as const, id: state, title: state, state, updatedAtMs: Date.now(), kind: "chat" as const, repo: "", workspace: "", lastMessage: "", canReply: true, failed: false };
+}
+
+describe("applyParts", () => {
+  beforeEach(() => setLang("pt"));
+
+  it("hides the Screen word and keeps the icon", () => {
+    const root = bar();
+    applyParts(root, { "screen.word": false });
+    expect(root.querySelector("#online-word")!.hasAttribute("data-part-off")).toBe(true);
+    expect(root.querySelector("#screen-icon")!.hasAttribute("data-part-off")).toBe(false);
+  });
+
+  it("shows the CPU icon only when asked", () => {
+    const root = bar();
+    applyParts(root, {});
+    expect(root.querySelector("#cpu-meter .icon")!.hasAttribute("data-part-off")).toBe(true);
+    applyParts(root, { "cpu.icon": true });
+    expect(root.querySelector("#cpu-meter .icon")!.hasAttribute("data-part-off")).toBe(false);
+  });
+
+  it("hides RAM alone", () => {
+    const root = bar();
+    applyParts(root, { ram: false });
+    expect(root.querySelector("#ram-meter")!.hasAttribute("data-part-off")).toBe(true);
+    expect(root.querySelector("#cpu-meter")!.hasAttribute("data-part-off")).toBe(false);
+  });
+
+  it("marks the network without units", () => {
+    const root = bar();
+    applyParts(root, { "net.unit": false });
+    expect(root.querySelector("#net")!.hasAttribute("data-no-unit")).toBe(true);
+  });
+
+  it("tags every piece id once at least", () => {
+    const root = bar();
+    const ids = new Set(Array.from(root.querySelectorAll("[data-part]")).map((el) => el.getAttribute("data-part")));
+    for (const id of ["screen.icon", "screen.word", "cpu", "cpu.word", "cpu.icon", "ram", "ram.word", "ram.icon", "gpu.word", "gpu.icon", "net.arrows", "net.down", "net.up", "media.note", "media.title", "media.buttons", "tray.count"])
+      expect(ids.has(id)).toBe(true);
+  });
+});
+
+describe("renderOrca with parts", () => {
+  beforeEach(() => setLang("pt"));
+
+  it("hides a counter that is off and fixes the leads", () => {
+    const root = bar();
+    const orca = root.querySelector<HTMLElement>("#orca")!;
+    renderOrca(orca, [chip("working"), chip("done")], Date.now(), { "orca.working": false });
+    expect(orca.querySelector<HTMLElement>("#orca-working")!.hidden).toBe(true);
+    expect(orca.querySelector<HTMLElement>("#orca-done .lead")!.hidden).toBe(true);
+  });
+
+  it("writes only the number when the word is off", () => {
+    const root = bar();
+    const orca = root.querySelector<HTMLElement>("#orca")!;
+    renderOrca(orca, [chip("working")], Date.now(), { "orca.working.word": false });
+    expect(orca.querySelector("#orca-working .text")!.textContent).toBe("1");
+  });
+});
+
+describe("renderObs with parts", () => {
+  const live = { connected: true, recording: false, recordMs: 0, streaming: true, streamMs: 83_000 };
+
+  it("drops the time", () => {
+    const el = document.createElement("div");
+    renderObs(el, live, { "obs.time": false });
+    expect(el.textContent).toBe("LIVE");
+  });
+
+  it("drops the label", () => {
+    const el = document.createElement("div");
+    renderObs(el, live, { "obs.label": false });
+    expect(el.textContent).toBe("1:23");
+  });
+});
