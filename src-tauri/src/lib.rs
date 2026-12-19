@@ -591,6 +591,9 @@ async fn reply(source: Source, id: String, text: String, config: tauri::State<'_
 }
 
 fn notify(app: &AppHandle, notices: Vec<Notice>, sound: bool) {
+    if notices.is_empty() {
+        return;
+    }
     let lang = i18n::current(settings(app).language);
     for notice in notices {
         let mut builder = app.notification().builder().title(i18n::notice_title(lang, notice.kind, &notice.title));
