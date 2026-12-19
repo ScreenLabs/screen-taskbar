@@ -1,6 +1,7 @@
 mod agents;
 mod config;
 mod focus;
+mod island;
 mod gpu;
 mod legacy;
 mod mcping;
@@ -80,6 +81,7 @@ struct State {
     pending_update: Mutex<Option<(tauri_plugin_updater::Update, i64)>>,
     installing: std::sync::atomic::AtomicBool,
     mic_gate: mic::MicGate,
+    bars_visible: std::sync::atomic::AtomicBool,
 }
 
 fn settings(app: &AppHandle) -> Config {
@@ -155,12 +157,17 @@ fn offer_update(app: &AppHandle, update: tauri_plugin_updater::Update) -> String
     let version = update.version.clone();
     let state = app.state::<State>();
     let mut pending = state.pending_update.lock().unwrap();
-    if pending.as_ref().is_none_or(|(current, _)| current.version != version) {
+    let fresh = pending.as_ref().is_none_or(|(current, _)| current.version != version);
+    if fresh {
         *pending = Some((update, now_ms()));
     }
     let offer = update_offer(&version, pending.as_ref().and_then(|(update, _)| update.body.as_deref()));
+    drop(pending);
     state.snapshot.lock().unwrap().update = Some(offer.clone());
     let _ = app.emit("update", Some(offer));
+    if fresh {
+        announce(app, vec![island::update_island(&version)], settings(app).notify_sound);
+    }
     version
 }
 
@@ -297,11 +304,13 @@ fn start_obs(app: &AppHandle) {
             };
             let state = handle.state::<State>();
             let mut snapshot = state.snapshot.lock().unwrap();
-            if snapshot.obs != status {
+            let previous = snapshot.obs;
+            if previous != status {
                 snapshot.obs = status;
                 let _ = handle.emit("obs", status);
             }
             drop(snapshot);
+            announce(&handle, island::obs_islands(previous.as_ref(), status.as_ref()), settings(&handle).notify_sound);
             std::thread::sleep(obs::poll_delay(open));
         }
     });
@@ -580,15 +589,39 @@ async fn reply(source: Source, id: String, text: String, config: tauri::State<'_
 }
 
 fn notify(app: &AppHandle, notices: Vec<Notice>, sound: bool) {
-    for notice in notices {
-        let mut builder = app.notification().builder().title(notice.title);
+    announce(app, notices.iter().map(island::from_notice).collect(), sound);
+}
+
+fn announce(app: &AppHandle, islands: Vec<island::Island>, sound: bool) {
+    if islands.is_empty() {
+        return;
+    }
+    let bars_visible = app.state::<State>().bars_visible.load(std::sync::atomic::Ordering::SeqCst);
+    if island::use_island(bars_visible) {
+        if sound {
+            play_notification_sound();
+        }
+        for island in islands {
+            let _ = app.emit_filter("island", island, |target| matches!(target, tauri::EventTarget::WebviewWindow { label } if label.starts_with("bar-")));
+        }
+        return;
+    }
+    for island in islands {
+        let mut builder = app.notification().builder().title(island.title);
         if sound {
             builder = builder.sound("Default");
         }
-        if !notice.body.is_empty() {
-            builder = builder.body(notice.body);
+        if !island.body.is_empty() {
+            builder = builder.body(island.body);
         }
         let _ = builder.show();
+    }
+}
+
+fn play_notification_sound() {
+    use windows::Win32::Media::Audio::{PlaySoundW, SND_ALIAS, SND_ASYNC, SND_NODEFAULT};
+    unsafe {
+        let _ = PlaySoundW(windows::core::w!("Notification.Default"), None, SND_ALIAS | SND_ASYNC | SND_NODEFAULT);
     }
 }
 
@@ -803,6 +836,7 @@ fn start_placement(app: &AppHandle) {
                     Some(_) => placement::keep_on_top(raw),
                 }
             }
+            app.state::<State>().bars_visible.store(!placed.is_empty(), std::sync::atomic::Ordering::SeqCst);
             std::thread::sleep(Duration::from_millis(500));
         }
     });
