@@ -19,11 +19,15 @@
       <div id="screen" class="group">
         <img id="screen-icon" src="/screen-icon.png" width="16" height="16" alt="" />
         <span id="screen-online" class="num">—</span>
-        <span id="online-word" class="dim">online</span>
+        <span id="online-word" class="dim word">online</span>
       </div>
       <span class="sep"></span>
-      <div id="cpu-meter" class="meter clickable"><span class="dim">CPU</span><span id="cpu" class="num">—</span></div>
-      <div id="ram-meter" class="meter clickable"><span class="dim">RAM</span><span id="ram" class="num">—</span></div>
+      <div id="cpu-meter" class="meter clickable"><span class="dim word">CPU</span><span class="value"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6 1.5v2M10 1.5v2M6 12.5v2M10 12.5v2M1.5 6h2M1.5 10h2M12.5 6h2M12.5 10h2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg><span id="cpu" class="num">—</span></span></div>
+      <div id="ram-meter" class="meter clickable"><span class="dim word">RAM</span><span class="value"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="4.5" width="13" height="6" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M4.5 10.5v2.5M8 10.5v2.5M11.5 10.5v2.5M4.5 7v1M8 7v1M11.5 7v1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg><span id="ram" class="num">—</span></span></div>
+      <span class="sep"></span>
+      <div id="gpu-meter" class="meter clickable" hidden><span class="dim word">GPU</span><span class="value"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="6" cy="7.5" r="2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M10 6h2.5M10 9h2.5M3.5 11.5v2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg><span id="gpu" class="num">—</span></span></div>
+      <span class="sep"></span>
+      <div id="net" class="meter clickable" hidden><span class="value"><span class="arrow">↓</span><span id="net-down" class="num">—</span></span><span class="value"><span class="arrow">↑</span><span id="net-up" class="num">—</span></span></div>
       <span class="sep"></span>
       <div id="media" class="group" hidden>
         <svg class="note" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 12.5a2 2 0 1 1-1.2-1.83V3.2l8-1.7v8.98a2 2 0 1 1-1.2-1.83V4.1L6 5.3z" fill="currentColor"/></svg>

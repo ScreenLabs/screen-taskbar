@@ -1,13 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { Chip, MediaInfo, ScreenStatus, Show, SystemStats, applyFit, applyShow, renderMedia, renderOrca, renderScreen, renderSystem } from "./render";
+import { BarSettings, Chip, MediaInfo, ScreenStatus, SystemStats, applyFit, applySettings, renderMedia, renderOrca, renderScreen, renderSystem } from "./render";
 
 interface Snapshot {
   system: SystemStats | null;
   screen: ScreenStatus;
   chips: Chip[];
   media: MediaInfo | null;
-  show: Show;
+  settings: BarSettings;
 }
 
 const root = document.getElementById("widgets")!;
@@ -33,6 +33,8 @@ function demoChips(): Chip[] {
 const demo = import.meta.env.DEV && new URLSearchParams(location.search).has("demo");
 
 let chips: Chip[] = [];
+let compact = false;
+let stats: SystemStats | null = null;
 
 function togglePanel(kind: "orca" | "system" | "media", anchor: HTMLElement) {
   invoke("toggle_panel", { kind, anchorX: anchor.getBoundingClientRect().left });
@@ -44,19 +46,33 @@ function fit() {
 
 function showChips(next: Chip[]) {
   chips = next;
-  renderOrca(orcaEl, chips, Date.now());
+  renderOrca(orcaEl, chips, Date.now(), compact);
+  fit();
+}
+
+function showStats(next: SystemStats) {
+  stats = next;
+  renderSystem(root, stats, compact);
+  fit();
+}
+
+function showSettings(settings: BarSettings) {
+  compact = settings.compact;
+  applySettings(root, settings);
+  if (stats) renderSystem(root, stats, compact);
+  renderOrca(orcaEl, chips, Date.now(), compact);
   fit();
 }
 
 async function start() {
   const snapshot = await invoke<Snapshot>("snapshot");
-  if (snapshot.system) renderSystem(root, snapshot.system);
+  showSettings(snapshot.settings);
+  if (snapshot.system) showStats(snapshot.system);
   renderScreen(screenEl, snapshot.screen);
-  applyShow(root, snapshot.show);
   renderMedia(mediaEl, snapshot.media);
   showChips(demo ? demoChips() : snapshot.chips);
 
-  await listen<SystemStats>("system", (e) => renderSystem(root, e.payload));
+  await listen<SystemStats>("system", (e) => showStats(e.payload));
   await listen<ScreenStatus>("screen", (e) => {
     renderScreen(screenEl, e.payload);
     fit();
@@ -64,10 +80,7 @@ async function start() {
   if (!demo)
     await listen<Chip[]>("orca", (e) => showChips(e.payload));
   setInterval(() => showChips(chips), 30_000);
-  await listen<Show>("settings", (e) => {
-    applyShow(root, e.payload);
-    fit();
-  });
+  await listen<BarSettings>("settings", (e) => showSettings(e.payload));
   document.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     invoke("show_menu");
@@ -85,6 +98,8 @@ async function start() {
   const cpuEl = document.getElementById("cpu-meter")!;
   for (const meter of [cpuEl, document.getElementById("ram-meter")!])
     meter.addEventListener("click", () => togglePanel("system", cpuEl));
+  for (const meter of [document.getElementById("gpu-meter")!, document.getElementById("net")!])
+    meter.addEventListener("click", () => togglePanel("system", meter));
   window.addEventListener("resize", fit);
 }
 

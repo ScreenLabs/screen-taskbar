@@ -20,9 +20,27 @@ export interface ScreenStatus {
   favicon: string | null;
 }
 
+export interface NetRate {
+  downBps: number;
+  upBps: number;
+}
+
 export interface SystemStats {
   cpuPercent: number;
   ramUsedGb: number;
+  gpuPercent: number | null;
+  net: NetRate | null;
+}
+
+const KB = 1024;
+const MB = 1024 * 1024;
+const oneDecimal = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+export function formatRate(bps: number, compact: boolean): string {
+  const mb = bps / MB;
+  if (compact) return oneDecimal.format(mb);
+  if (bps < MB) return `${Math.round(bps / KB)} KB/s`;
+  return mb < 10 ? `${oneDecimal.format(mb)} MB/s` : `${Math.round(mb)} MB/s`;
 }
 
 export const OVERDUE_MS = 600_000;
@@ -151,11 +169,23 @@ function setPart(root: HTMLElement, selector: string, count: number, text: strin
   setText(el.querySelector(".text")!, text);
 }
 
-export function renderOrca(root: HTMLElement, chips: Chip[], nowMs: number) {
+export function orcaTexts(ind: Indicator, compact: boolean): { waiting: string; working: string; done: string } {
+  if (compact) return { waiting: `${ind.waiting}`, working: `${ind.working}`, done: `${ind.done}` };
+  return {
+    waiting: `${ind.waiting} esperando você`,
+    working: `${ind.working} rodando`,
+    done: ind.done === 1 ? "1 terminou" : `${ind.done} terminaram`,
+  };
+}
+
+export function renderOrca(root: HTMLElement, chips: Chip[], nowMs: number, compact = false) {
   const ind = indicator(chips, nowMs);
-  setPart(root, "#orca-waiting", ind.waiting, `${ind.waiting} esperando você`);
-  setPart(root, "#orca-working", ind.working, `${ind.working} rodando`);
-  setPart(root, "#orca-done", ind.done, ind.done === 1 ? "1 terminou" : `${ind.done} terminaram`);
+  const texts = orcaTexts(ind, compact);
+  setPart(root, "#orca-waiting", ind.waiting, texts.waiting);
+  setPart(root, "#orca-working", ind.working, texts.working);
+  setPart(root, "#orca-done", ind.done, texts.done);
+  const full = orcaTexts(ind, false);
+  root.title = [ind.waiting ? full.waiting : "", ind.working ? full.working : "", ind.done ? full.done : ""].filter(Boolean).join(" · ");
   root.querySelector("#orca-waiting")!.classList.toggle("overdue", ind.overdue);
   root.hidden = chips.length === 0;
   updateLeads(root);
@@ -165,19 +195,60 @@ function shown(el: Element): boolean {
   return !(el as HTMLElement).hidden && !el.hasAttribute("data-dropped") && !el.hasAttribute("data-off");
 }
 
+export type Widget = "orca" | "screen" | "system" | "gpu" | "network" | "media";
+
 export interface Show {
   orca: boolean;
   screen: boolean;
   system: boolean;
+  gpu: boolean;
+  network: boolean;
   media: boolean;
 }
 
-const showGroups: [keyof Show, string[]][] = [
-  ["orca", ["#orca"]],
-  ["screen", ["#screen"]],
-  ["system", ["#cpu-meter", "#ram-meter"]],
-  ["media", ["#media"]],
-];
+export interface BarSettings {
+  show: Show;
+  order: Widget[];
+  compact: boolean;
+}
+
+const widgetElements: Record<Widget, string[]> = {
+  orca: ["orca"],
+  screen: ["screen"],
+  system: ["cpu-meter", "ram-meter"],
+  gpu: ["gpu-meter"],
+  network: ["net"],
+  media: ["media"],
+};
+
+const showGroups: [keyof Show, string[]][] = (Object.keys(widgetElements) as Widget[]).map((widget) => [
+  widget,
+  widgetElements[widget].map((id) => `#${id}`),
+]);
+
+export function applyOrder(root: HTMLElement, order: Widget[]) {
+  const seps = Array.from(root.children).filter((el) => el.classList.contains("sep"));
+  const desired: Element[] = [];
+  for (const widget of order) {
+    const elements = widgetElements[widget].map((id) => root.querySelector(`#${id}`)).filter((el): el is Element => el !== null);
+    if (elements.length === 0) continue;
+    if (desired.length > 0) {
+      const sep = seps.shift() ?? Object.assign(document.createElement("span"), { className: "sep" });
+      desired.push(sep);
+    }
+    desired.push(...elements);
+  }
+  seps.forEach((sep) => sep.remove());
+  const current = Array.from(root.children);
+  if (current.length === desired.length && current.every((el, i) => el === desired[i])) return;
+  for (const el of desired) root.appendChild(el);
+}
+
+export function applySettings(root: HTMLElement, settings: BarSettings) {
+  applyShow(root, settings.show);
+  applyOrder(root, settings.order);
+  document.body.classList.toggle("compact", settings.compact);
+}
 
 export function applyShow(root: HTMLElement, show: Show) {
   for (const [key, selectors] of showGroups)
@@ -197,14 +268,31 @@ export function renderScreen(root: HTMLElement, status: ScreenStatus) {
   const icon = root.querySelector<HTMLImageElement>("#screen-icon")!;
   if (status.favicon && icon.getAttribute("src") !== status.favicon) icon.src = status.favicon;
   setText(root.querySelector("#screen-online")!, formatOnline(status.online));
+  root.title = `${formatOnline(status.online)} online`;
 }
 
-export function renderSystem(root: HTMLElement, stats: SystemStats) {
-  setText(root.querySelector("#cpu")!, `${stats.cpuPercent}%`);
-  setText(root.querySelector("#ram")!, `${stats.ramUsedGb} GB`);
+function setMeter(root: HTMLElement, meterId: string, valueId: string, value: string, title: string) {
+  const meter = root.querySelector<HTMLElement>(`#${meterId}`)!;
+  setText(meter.querySelector(`#${valueId}`)!, value);
+  meter.title = title;
 }
 
-const dropOrder = ["#orca-done", "#media-title", "#online-word", "#orca-working", "#media", "#ram-meter", "#cpu-meter"];
+export function renderSystem(root: HTMLElement, stats: SystemStats, compact = false) {
+  setMeter(root, "cpu-meter", "cpu", `${stats.cpuPercent}%`, `CPU ${stats.cpuPercent}%`);
+  setMeter(root, "ram-meter", "ram", `${stats.ramUsedGb} GB`, `RAM ${stats.ramUsedGb} GB`);
+  const gpu = root.querySelector<HTMLElement>("#gpu-meter")!;
+  gpu.hidden = stats.gpuPercent === null;
+  if (stats.gpuPercent !== null) setMeter(root, "gpu-meter", "gpu", `${stats.gpuPercent}%`, `GPU ${stats.gpuPercent}%`);
+  const net = root.querySelector<HTMLElement>("#net")!;
+  net.hidden = stats.net === null;
+  if (stats.net !== null) {
+    setText(net.querySelector("#net-down")!, formatRate(stats.net.downBps, compact));
+    setText(net.querySelector("#net-up")!, formatRate(stats.net.upBps, compact));
+    net.title = `↓ ${formatRate(stats.net.downBps, false)} ↑ ${formatRate(stats.net.upBps, false)}`;
+  }
+}
+
+const dropOrder = ["#orca-done", "#media-title", "#net", "#online-word", "#gpu-meter", "#orca-working", "#media", "#ram-meter", "#cpu-meter"];
 
 function lastVisiblePart(el: HTMLElement): boolean {
   const pill = el.closest("#orca-pill");

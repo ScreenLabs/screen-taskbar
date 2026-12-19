@@ -1,8 +1,11 @@
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import { resolve } from "node:path";
 
 export default defineConfig(() => ({
   clearScreen: false,
+  test: {
+    environment: "happy-dom",
+  },
   server: {
     port: 1420,
     strictPort: true,

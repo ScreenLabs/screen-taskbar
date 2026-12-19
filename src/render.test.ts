@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Chip, ChipState, OVERDUE_MS, ago, formatClock, formatMemory, indicator, panelSections, rowTime, truncate } from "./render";
+import { Chip, ChipState, OVERDUE_MS, ago, applyOrder, formatClock, formatMemory, formatRate, indicator, orcaTexts, panelSections, rowTime, truncate } from "./render";
 
 function chip(state: ChipState, updatedAtMs: number, id = `${state}-${updatedAtMs}`): Chip {
   return {
@@ -86,5 +86,35 @@ describe("formatClock", () => {
     expect(formatClock(185_000)).toBe("3:05");
     expect(formatClock(3_725_000)).toBe("1:02:05");
     expect(formatClock(0)).toBe("0:00");
+  });
+});
+
+describe("formatRate", () => {
+  it("formats full", () => {
+    expect(formatRate(0, false)).toBe("0 KB/s");
+    expect(formatRate(120 * 1024, false)).toBe("120 KB/s");
+    expect(formatRate(2.4 * 1024 * 1024, false)).toBe("2,4 MB/s");
+    expect(formatRate(12.6 * 1024 * 1024, false)).toBe("13 MB/s");
+  });
+  it("formats compact", () => {
+    expect(formatRate(0, true)).toBe("0,0");
+    expect(formatRate(120 * 1024, true)).toBe("0,1");
+    expect(formatRate(12 * 1024 * 1024, true)).toBe("12,0");
+  });
+});
+
+describe("orcaTexts", () => {
+  const ind = { waiting: 1, working: 7, done: 2, overdue: false };
+  it("words when full", () => expect(orcaTexts(ind, false)).toEqual({ waiting: "1 esperando você", working: "7 rodando", done: "2 terminaram" }));
+  it("counts when compact", () => expect(orcaTexts(ind, true)).toEqual({ waiting: "1", working: "7", done: "2" }));
+});
+
+describe("applyOrder", () => {
+  it("reorders widgets with one separator between", () => {
+    document.body.innerHTML = `<div id="w"><div id="orca"></div><span class="sep"></span><div id="screen"></div><span class="sep"></span><div id="cpu-meter"></div><div id="ram-meter"></div><span class="sep"></span><div id="gpu-meter"></div><span class="sep"></span><div id="net"></div><span class="sep"></span><div id="media"></div></div>`;
+    const root = document.getElementById("w")!;
+    applyOrder(root, ["media", "system", "orca", "screen", "gpu", "network"]);
+    const ids = Array.from(root.children).map((el) => el.id || "|");
+    expect(ids).toEqual(["media", "|", "cpu-meter", "ram-meter", "|", "orca", "|", "screen", "|", "gpu-meter", "|", "net"]);
   });
 });

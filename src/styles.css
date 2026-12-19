@@ -116,8 +116,55 @@ body {
   line-height: 1.15;
 }
 
-#cpu-meter {
+#cpu-meter,
+#gpu-meter {
   min-width: 4.6ch;
+}
+
+.meter .value {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.icon {
+  display: none;
+  flex: none;
+  width: 13px;
+  height: 13px;
+  opacity: 0.7;
+}
+
+#net {
+  font-size: 11px;
+}
+
+#net .arrow {
+  width: 1.2ch;
+  opacity: 0.6;
+}
+
+#net-down,
+#net-up {
+  min-width: 8.5ch;
+}
+
+body.compact .word,
+body.compact #media-title {
+  display: none;
+}
+
+body.compact .icon {
+  display: block;
+}
+
+body.compact #net-down,
+body.compact #net-up {
+  min-width: 4ch;
+}
+
+body.compact #orca-done .text {
+  opacity: 0.6;
 }
 
 #ram-meter {
