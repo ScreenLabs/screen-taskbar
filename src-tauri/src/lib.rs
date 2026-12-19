@@ -337,6 +337,8 @@ fn start_visualizer(app: &AppHandle) {
         let mut samples: Vec<f32> = Vec::with_capacity(spectrum::FFT_SIZE * 4);
         let mut smoother = spectrum::Smoother::default();
         let mut quiet = true;
+        let mut last_audio = Instant::now();
+        let mut checked_at = Instant::now();
         loop {
             let config = settings(&handle);
             let state = handle.state::<State>();
@@ -358,9 +360,24 @@ fn start_visualizer(app: &AppHandle) {
                 if capture.is_none() {
                     failed_at = Some(Instant::now());
                 }
+                last_audio = Instant::now();
+                checked_at = Instant::now();
+            }
+            if spectrum::retry_due(Some(checked_at), Instant::now()) {
+                checked_at = Instant::now();
+                if capture.as_ref().is_some_and(|active| !active.is_default()) {
+                    capture = None;
+                    failed_at = None;
+                }
             }
             if let Some(active) = capture.as_mut() {
+                let before = samples.len();
                 if active.read(&mut samples).is_ok() {
+                    if samples.len() > before {
+                        last_audio = Instant::now();
+                    } else {
+                        spectrum::pad_gap(&mut samples, last_audio.elapsed(), Duration::from_millis(33), active.sample_rate());
+                    }
                     if samples.len() > spectrum::FFT_SIZE * 2 {
                         samples.drain(..samples.len() - spectrum::FFT_SIZE);
                     }
@@ -874,7 +891,7 @@ fn current_tray() -> Vec<String> {
     tray::prune(&tray::load(&tray::tray_path()), |path| std::path::Path::new(path).exists())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn tray_list(app: AppHandle) -> Vec<tray::TrayItem> {
     let saved = tray::load(&tray::tray_path());
     let list = match tray::pruned(&saved, |path| std::path::Path::new(path).exists()) {
@@ -887,12 +904,12 @@ fn tray_list(app: AppHandle) -> Vec<tray::TrayItem> {
     list.iter().map(|path| tray::describe(path, std::path::Path::new(path).is_dir())).collect()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn tray_remove(app: AppHandle, path: String) {
     store_tray(&app, current_tray().into_iter().filter(|item| *item != path).collect());
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn tray_clear(app: AppHandle) {
     store_tray(&app, Vec::new());
 }
@@ -998,7 +1015,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(State {
             settings: Mutex::new(config.clone()),
-            snapshot: Mutex::new(Snapshot { settings: bar_settings(&config), tray: current_tray().len(), ..Default::default() }),
+            snapshot: Mutex::new(Snapshot { settings: bar_settings(&config), tray: tray::load(&tray::tray_path()).len(), ..Default::default() }),
             ..Default::default()
         })
         .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))

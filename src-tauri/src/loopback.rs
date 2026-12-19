@@ -1,5 +1,5 @@
 use windows::Win32::Media::Audio::{
-    AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK, IAudioCaptureClient, IAudioClient, WAVEFORMATEX, WAVEFORMATEXTENSIBLE,
+    AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK, IAudioCaptureClient, IAudioClient, IMMDevice, WAVEFORMATEX, WAVEFORMATEXTENSIBLE,
     eConsole, eRender,
 };
 use windows::Win32::System::Com::{CLSCTX_ALL, CoTaskMemFree};
@@ -24,6 +24,7 @@ pub struct Capture {
     channels: usize,
     rate: u32,
     sample: Sample,
+    device: Option<String>,
 }
 
 fn sample_kind(format: &WAVEFORMATEX) -> Option<Sample> {
@@ -45,10 +46,24 @@ fn sample_kind(format: &WAVEFORMATEX) -> Option<Sample> {
     }
 }
 
+fn default_device() -> Option<IMMDevice> {
+    unsafe { crate::mic::enumerator()?.GetDefaultAudioEndpoint(eRender, eConsole).ok() }
+}
+
+fn id_of(device: &IMMDevice) -> Option<String> {
+    unsafe {
+        let id = device.GetId().ok()?;
+        let text = id.to_string().ok();
+        CoTaskMemFree(Some(id.0 as *const _));
+        text
+    }
+}
+
 impl Capture {
     pub fn open() -> Option<Capture> {
         unsafe {
-            let device = crate::mic::enumerator()?.GetDefaultAudioEndpoint(eRender, eConsole).ok()?;
+            let device = default_device()?;
+            let id = id_of(&device);
             let client = device.Activate::<IAudioClient>(CLSCTX_ALL, None).ok()?;
             let format = client.GetMixFormat().ok()?;
             let channels = (*format).nChannels as usize;
@@ -63,8 +78,12 @@ impl Capture {
             }
             let capture = client.GetService::<IAudioCaptureClient>().ok()?;
             client.Start().ok()?;
-            Some(Capture { client, capture, channels, rate, sample: sample? })
+            Some(Capture { client, capture, channels, rate, sample: sample?, device: id })
         }
+    }
+
+    pub fn is_default(&self) -> bool {
+        self.device.is_some() && default_device().and_then(|device| id_of(&device)) == self.device
     }
 
     pub fn sample_rate(&self) -> u32 {
@@ -123,6 +142,7 @@ mod tests {
     fn live_loopback() {
         let mut capture = Capture::open().expect("default output device");
         assert!(capture.sample_rate() > 0);
+        assert!(capture.is_default());
         let mut samples = Vec::new();
         let started = std::time::Instant::now();
         while samples.is_empty() && started.elapsed() < std::time::Duration::from_secs(1) {

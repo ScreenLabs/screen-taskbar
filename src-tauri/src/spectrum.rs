@@ -9,6 +9,7 @@ const PEAK_DECAY: f32 = 0.995;
 const ATTACK: f32 = 0.6;
 const RELEASE: f32 = 0.15;
 const RETRY: Duration = Duration::from_secs(2);
+const GAP: Duration = Duration::from_millis(100);
 
 pub fn bands(samples: &[f32], sample_rate: u32) -> [f32; 5] {
     let mut result = [0.0; 5];
@@ -60,6 +61,12 @@ impl Smoother {
     }
 }
 
+pub fn pad_gap(samples: &mut Vec<f32>, idle: Duration, frame: Duration, sample_rate: u32) {
+    if idle >= GAP {
+        samples.extend(std::iter::repeat_n(0.0, (sample_rate as f32 * frame.as_secs_f32()) as usize));
+    }
+}
+
 pub fn retry_due(failed_at: Option<Instant>, now: Instant) -> bool {
     failed_at.is_none_or(|at| now.duration_since(at) >= RETRY)
 }
@@ -74,6 +81,31 @@ mod tests {
 
     fn loudest(values: [f32; 5]) -> usize {
         values.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).unwrap().0
+    }
+
+    #[test]
+    fn a_gap_in_audio_brings_bars_down() {
+        let mut samples = sine(100.0, 48000);
+        let mut smoother = Smoother::default();
+        for _ in 0..10 {
+            smoother.step(bands(&samples, 48000));
+        }
+        let mut values = [1.0; 5];
+        for _ in 0..40 {
+            pad_gap(&mut samples, Duration::from_millis(200), Duration::from_millis(33), 48000);
+            if samples.len() > FFT_SIZE * 2 {
+                samples.drain(..samples.len() - FFT_SIZE);
+            }
+            values = smoother.step(bands(&samples, 48000));
+        }
+        assert!(values[0] < 0.1, "{values:?}");
+    }
+
+    #[test]
+    fn short_gaps_are_not_padded() {
+        let mut samples = vec![0.5; 10];
+        pad_gap(&mut samples, Duration::from_millis(50), Duration::from_millis(33), 48000);
+        assert_eq!(samples.len(), 10);
     }
 
     #[test]
