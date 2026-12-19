@@ -4,6 +4,7 @@ mod filedrop;
 mod focus;
 mod island;
 mod gpu;
+mod guard;
 mod i18n;
 mod legacy;
 mod loopback;
@@ -198,9 +199,11 @@ fn install_pending(app: &AppHandle) {
     let _ = app.emit("update-installing", update.version.clone());
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
+        guard::quitting();
         if update.download_and_install(|_, _| {}, || {}).await.is_ok() {
             handle.restart();
         }
+        guard::not_quitting();
         handle.state::<State>().installing.store(false, Ordering::SeqCst);
         let _ = handle.emit("update", Some(update_offer(&update.version, update.body.as_deref())));
     });
@@ -480,7 +483,10 @@ fn apply_autostart(app: &AppHandle, on: bool) {
 
 fn on_menu(app: &AppHandle, id: &str) {
     match id {
-        MENU_QUIT => app.exit(0),
+        MENU_QUIT => {
+            guard::quitting();
+            app.exit(0);
+        }
         MENU_SETTINGS => {
             let Some((label, anchor_x)) = app.state::<State>().menu_anchor.lock().unwrap().take() else {
                 return;
@@ -1025,8 +1031,15 @@ fn start_placement(app: &AppHandle) {
     });
 }
 
+pub use guard::GUARD_ARG;
+
+pub fn guard(pid: u32) {
+    guard::run(pid);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    guard::watch_panics();
     config::adopt_old_config(&config::old_config_path(), &config::config_path());
     let config = config::load(&config::config_path());
     tauri::Builder::default()
@@ -1044,8 +1057,10 @@ pub fn run() {
         .manage(config.clone())
         .invoke_handler(tauri::generate_handler![snapshot, open_chat, reply, toggle_panel, panel_height, hide_panel, media_control, show_menu, panel_kind, media_art, media_volume, get_settings, set_settings, install_update, check_update, toggle_mic, focus_obs, tray_list, tray_remove, tray_clear, tray_open, drag_icon])
         .setup(move |app| {
+            guard::not_quitting();
             if !cfg!(debug_assertions) {
                 std::thread::spawn(legacy::remove_old_install);
+                guard::spawn();
             }
             apply_autostart(app.handle(), config.autostart);
             start_pollers(app.handle(), config.clone());
@@ -1060,10 +1075,12 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
         .run(|_, event| {
-            if let tauri::RunEvent::ExitRequested { code, api, .. } = event
-                && keep_running(code)
-            {
-                api.prevent_exit();
+            if let tauri::RunEvent::ExitRequested { code, api, .. } = event {
+                if keep_running(code) {
+                    api.prevent_exit();
+                } else {
+                    guard::record(&format!("exit requested code={code:?}"));
+                }
             }
         });
 }
