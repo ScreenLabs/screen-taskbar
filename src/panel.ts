@@ -472,6 +472,9 @@ function partsEditor(current: Config): HTMLElement {
     preview.textContent = previewText(current.parts, widget);
     box.append(row, preview);
   }
+  if (widget === "system") {
+    box.append(settingRow(texts().ramPercent, partOn(current.parts, "ram.percent"), (next) => save({ ...current, parts: { ...current.parts, "ram.percent": next } })));
+  }
   if (widget === "orca") {
     box.append(
       chatColorRow(current, "waiting", texts().sectionWaiting),

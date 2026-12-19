@@ -16,6 +16,7 @@ export type PartId =
   | "ram"
   | "ram.word"
   | "ram.icon"
+  | "ram.percent"
   | "gpu.word"
   | "gpu.icon"
   | "net.arrows"
@@ -31,7 +32,7 @@ export type PartId =
 
 export type Parts = Record<string, boolean>;
 
-const OFF_BY_DEFAULT: PartId[] = ["cpu.icon", "ram.icon", "gpu.icon"];
+const OFF_BY_DEFAULT: PartId[] = ["cpu.icon", "ram.icon", "gpu.icon", "ram.percent"];
 
 export function partOn(parts: Parts, id: PartId): boolean {
   return parts[id] ?? !OFF_BY_DEFAULT.includes(id);
@@ -104,7 +105,7 @@ export function canToggle(parts: Parts, widget: Widget, id: PartId): boolean {
 export function previewText(parts: Parts, widget: Widget): string {
   return itemParts[widget]
     .filter((piece) => piece.preview && pieceLit(parts, piece))
-    .map((piece) => piece.sample())
+    .map((piece) => (piece.key === "ram.number" && partOn(parts, "ram.percent") ? "42%" : piece.sample()))
     .join(" ");
 }
 

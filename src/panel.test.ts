@@ -171,4 +171,11 @@ describe("settings panel", () => {
     expect(document.activeElement).toBe(pieces()[0]);
     pieces()[0].click();
   });
+
+  it("switches RAM to a percentage from CPU e RAM", async () => {
+    chipOf("system").click();
+    await vi.waitFor(() => expect(document.querySelector("#settings-view .parts-editor .switch[aria-label='RAM em porcentagem']")).toBeTruthy());
+    document.querySelector<HTMLButtonElement>("#settings-view .parts-editor .switch[aria-label='RAM em porcentagem']")!.click();
+    expect(lastConfig().parts["ram.percent"]).toBe(true);
+  });
 });

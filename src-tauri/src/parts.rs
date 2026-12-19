@@ -15,6 +15,7 @@ pub const DEFAULTS: &[(&str, bool)] = &[
     ("ram", true),
     ("ram.word", true),
     ("ram.icon", false),
+    ("ram.percent", false),
     ("gpu.word", true),
     ("gpu.icon", false),
     ("net.arrows", true),
@@ -63,7 +64,8 @@ mod tests {
     #[test]
     fn merged_fills_defaults() {
         let all = merged(&BTreeMap::new());
-        assert_eq!(all.len(), 26);
+        assert_eq!(all.len(), 27);
+        assert!(!all["ram.percent"]);
         assert!(!all["cpu.icon"]);
         assert!(all["screen.word"]);
         assert!(!merged(&map(&[("screen.word", false)]))["screen.word"]);
