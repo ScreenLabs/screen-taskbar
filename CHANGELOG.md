@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.1
+
+- O Taskbar anota quando abre e quando fecha, até pelo Sair. Se a barra sumir de novo, dá pra saber o motivo.
+
 ## 0.9.0
 
 - Novo item **Vibrance** na barra: cada jogo com a sua vibração de cor, brilho, contraste e gama. Entra quando o jogo está na tela, e as cores de antes voltam quando ele sai.
