@@ -1,36 +1,33 @@
-use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM};
-use windows::Win32::System::Threading::{OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
+use std::collections::HashMap;
+
+use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_MOUSE, SendInput};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, EnumWindows, GW_OWNER, GetWindow, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SW_RESTORE,
     SW_SHOW, SW_SHOWNORMAL, SetForegroundWindow, ShowWindow,
 };
-use windows::core::{BOOL, HSTRING, PCWSTR, PWSTR, w};
+use windows::core::{BOOL, HSTRING, PCWSTR, w};
 
-fn process_image(hwnd: HWND) -> Option<String> {
+use crate::processes;
+
+fn exe_of(names: &HashMap<u32, String>, hwnd: HWND) -> &str {
     let mut pid = 0u32;
     unsafe {
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
     }
-    process_path(pid)
-}
-
-pub fn process_path(pid: u32) -> Option<String> {
-    unsafe {
-        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
-        let mut buffer = [0u16; 1024];
-        let mut size = buffer.len() as u32;
-        let result = QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, PWSTR(buffer.as_mut_ptr()), &mut size);
-        let _ = CloseHandle(handle);
-        result.ok()?;
-        Some(String::from_utf16_lossy(&buffer[..size as usize]))
-    }
+    names.get(&pid).map(String::as_str).unwrap_or_default()
 }
 
 struct Search {
+    names: HashMap<u32, String>,
     matches: fn(&str) -> bool,
     found: HWND,
+}
+
+struct ObsSearch {
+    names: HashMap<u32, String>,
+    found: Vec<(HWND, String, bool)>,
 }
 
 fn is_orca(exe: &str) -> bool {
@@ -51,8 +48,7 @@ unsafe extern "system" fn find_window(hwnd: HWND, lparam: LPARAM) -> BOOL {
             return BOOL(1);
         }
         let search = &mut *(lparam.0 as *mut Search);
-        let image = process_image(hwnd).unwrap_or_default().to_lowercase();
-        if (search.matches)(image.rsplit('\\').next().unwrap_or_default()) {
+        if (search.matches)(exe_of(&search.names, hwnd)) {
             search.found = hwnd;
             return BOOL(0);
         }
@@ -79,7 +75,7 @@ pub fn focus_window(raw: isize) -> bool {
 }
 
 fn bring_to_front(matches: fn(&str) -> bool) -> bool {
-    let mut search = Search { matches, found: HWND::default() };
+    let mut search = Search { names: processes::names(), matches, found: HWND::default() };
     unsafe {
         let _ = EnumWindows(Some(find_window), LPARAM(&mut search as *mut Search as isize));
     }
@@ -109,25 +105,24 @@ unsafe extern "system" fn collect_obs(hwnd: HWND, lparam: LPARAM) -> BOOL {
         if length == 0 || GetWindow(hwnd, GW_OWNER).is_ok_and(|owner| !owner.is_invalid()) {
             return BOOL(1);
         }
-        let image = process_image(hwnd).unwrap_or_default().to_lowercase();
-        if !is_obs(image.rsplit('\\').next().unwrap_or_default()) {
+        let search = &mut *(lparam.0 as *mut ObsSearch);
+        if !is_obs(exe_of(&search.names, hwnd)) {
             return BOOL(1);
         }
         let mut buffer = vec![0u16; length as usize + 1];
         let copied = GetWindowTextW(hwnd, &mut buffer);
         let title = String::from_utf16_lossy(&buffer[..copied.max(0) as usize]);
-        let found = &mut *(lparam.0 as *mut Vec<(HWND, String, bool)>);
-        found.push((hwnd, title, IsWindowVisible(hwnd).as_bool()));
+        search.found.push((hwnd, title, IsWindowVisible(hwnd).as_bool()));
         BOOL(1)
     }
 }
 
 fn obs_windows() -> Vec<(HWND, String, bool)> {
-    let mut found: Vec<(HWND, String, bool)> = Vec::new();
+    let mut search = ObsSearch { names: processes::names(), found: Vec::new() };
     unsafe {
-        let _ = EnumWindows(Some(collect_obs), LPARAM(&mut found as *mut Vec<(HWND, String, bool)> as isize));
+        let _ = EnumWindows(Some(collect_obs), LPARAM(&mut search as *mut ObsSearch as isize));
     }
-    found
+    search.found
 }
 
 pub fn bring_obs_to_front() -> bool {
