@@ -1057,13 +1057,30 @@ pub fn run() {
             start_placement(app.handle());
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|_, event| {
+            if let tauri::RunEvent::ExitRequested { code, api, .. } = event
+                && keep_running(code)
+            {
+                api.prevent_exit();
+            }
+        });
+}
+
+fn keep_running(code: Option<i32>) -> bool {
+    code.is_none()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn closing_the_last_bar_keeps_the_app_running() {
+        assert!(keep_running(None));
+        assert!(!keep_running(Some(0)));
+    }
 
     #[test]
     fn update_offer_trims_notes() {
