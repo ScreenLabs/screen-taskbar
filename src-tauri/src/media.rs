@@ -1,3 +1,5 @@
+use std::sync::Mutex;
+
 use serde::{Deserialize, Serialize};
 use base64::Engine;
 use windows::Media::Control::{
@@ -14,6 +16,8 @@ use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInst
 const TICKS_PER_MS: i64 = 10_000;
 const UNIX_EPOCH_TICKS: i64 = 116_444_736_000_000_000;
 const MAX_ART_BYTES: u64 = 4 * 1024 * 1024;
+
+static MANAGER: Mutex<Option<GlobalSystemMediaTransportControlsSessionManager>> = Mutex::new(None);
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -158,9 +162,27 @@ pub fn media_label(title: &str, artist: &str) -> String {
     if artist.is_empty() { title.to_string() } else { format!("{title} — {artist}") }
 }
 
+fn reuse<M, S>(slot: &Mutex<Option<M>>, open: impl Fn() -> Option<M>, read: impl Fn(&M) -> windows::core::Result<S>) -> Option<S> {
+    let mut slot = slot.lock().unwrap();
+    for _ in 0..2 {
+        if slot.is_none() {
+            *slot = open();
+        }
+        match read(slot.as_ref()?) {
+            Ok(session) => return Some(session),
+            Err(error) if error.code().is_ok() => return None,
+            Err(_) => *slot = None,
+        }
+    }
+    None
+}
+
 fn session() -> Option<GlobalSystemMediaTransportControlsSession> {
-    let manager = GlobalSystemMediaTransportControlsSessionManager::RequestAsync().ok()?.join().ok()?;
-    manager.GetCurrentSession().ok()
+    reuse(
+        &MANAGER,
+        || GlobalSystemMediaTransportControlsSessionManager::RequestAsync().ok()?.join().ok(),
+        |manager| manager.GetCurrentSession(),
+    )
 }
 
 pub fn current() -> Option<MediaInfo> {
@@ -193,6 +215,9 @@ pub fn control(action: MediaAction) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::Cell;
+    use windows::Win32::Foundation::E_FAIL;
+    use windows::core::Error;
 
     #[test]
     fn media_label_joins() {
@@ -209,6 +234,48 @@ mod tests {
         assert_eq!(app_name("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"), "Spotify");
         assert_eq!(app_name("chrome.exe"), "Chrome");
         assert_eq!(app_name(""), "");
+    }
+
+    #[test]
+    fn reuse_opens_once() {
+        let slot = Mutex::new(None);
+        let opened = Cell::new(0);
+        let open = || {
+            opened.set(opened.get() + 1);
+            Some(opened.get())
+        };
+        for _ in 0..5 {
+            assert_eq!(reuse(&slot, open, |manager| Ok(*manager)), Some(1));
+        }
+        assert_eq!(opened.get(), 1);
+    }
+
+    #[test]
+    fn reuse_keeps_the_manager_when_nothing_plays() {
+        let slot = Mutex::new(Some(1));
+        assert_eq!(reuse(&slot, || Some(2), |_| Err::<i32, _>(Error::empty())), None);
+        assert_eq!(*slot.lock().unwrap(), Some(1));
+    }
+
+    #[test]
+    fn reuse_reopens_after_a_failure() {
+        let slot = Mutex::new(Some(1));
+        let read = |manager: &i32| if *manager == 1 { Err(Error::from_hresult(E_FAIL)) } else { Ok(*manager) };
+        assert_eq!(reuse(&slot, || Some(2), read), Some(2));
+        assert_eq!(*slot.lock().unwrap(), Some(2));
+    }
+
+    #[test]
+    fn reuse_gives_up_after_two_failures() {
+        let slot = Mutex::new(None);
+        let opened = Cell::new(0);
+        let open = || {
+            opened.set(opened.get() + 1);
+            Some(opened.get())
+        };
+        assert_eq!(reuse(&slot, open, |_| Err::<i32, _>(Error::from_hresult(E_FAIL))), None);
+        assert_eq!(opened.get(), 2);
+        assert_eq!(*slot.lock().unwrap(), None);
     }
 
     #[test]
