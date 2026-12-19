@@ -4,6 +4,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { startDrag as startFileDrag } from "@crabnebula/tauri-plugin-drag";
 import { TrayItem, trayRow } from "./tray";
+import { type PartSpec, type Parts, canToggle, itemParts, partOn, togglePart } from "./parts";
 import { Lang, LanguageSetting, languageOptions, localize, replyError, setLang, texts } from "./i18n";
 import { Accent, AccentSetting, BarSettings, Chip, accents, applyAccent, chipTitle, hexToHue, hueToHex, isCustomAccent, toggleSource, toggleWidget, widgetOn, MediaDetails, OVERDUE_MS, ProcRow, Show, TopProcesses, Widget, formatClock, formatMemory, moveItem, panelSections, rowTime, sourceNames } from "./render";
 
@@ -13,7 +14,7 @@ interface Config {
   show: Show;
   order: Widget[];
   monitors: "all" | "primary";
-  compact: boolean;
+  parts: Parts;
   notify_waiting: boolean;
   notify_done: boolean;
   notify_sound: boolean;
@@ -363,6 +364,7 @@ function save(next: Config) {
 function widgetChip(widget: Widget, current: Config): HTMLButtonElement {
   const on = widgetOn(current.show, widget);
   const chip = el("button", on ? "bar-chip" : "bar-chip off");
+  chip.classList.toggle("selected", selected === widget);
   chip.dataset.widget = widget;
   chip.setAttribute("aria-pressed", String(on));
   chip.title = texts().widgetHint(texts().widgets[widget], on);
@@ -388,7 +390,8 @@ function miniBar(current: Config): HTMLElement {
     });
     chip.addEventListener("click", () => {
       if (performance.now() < suppressClickUntil) return;
-      save({ ...current, show: toggleWidget(current.show, widget) });
+      selected = widget;
+      renderSettings();
     });
     bar.append(chip);
   }
@@ -396,6 +399,45 @@ function miniBar(current: Config): HTMLElement {
 }
 
 let suppressClickUntil = 0;
+let selected: Widget | null = null;
+
+function pieceButton(current: Config, widget: Widget, piece: PartSpec): HTMLButtonElement {
+  const button = el("button", "piece");
+  button.textContent = piece.sample();
+  const on = piece.id === null || partOn(current.parts, piece.id);
+  const parentOff = piece.parent !== null && !partOn(current.parts, piece.parent);
+  button.setAttribute("aria-pressed", String(on));
+  button.classList.toggle("fixed", piece.id === null);
+  button.classList.toggle("dim", parentOff);
+  const allowed = piece.id !== null && canToggle(current.parts, widget, piece.id);
+  button.disabled = !allowed;
+  button.title = piece.id !== null && !allowed && !parentOff ? texts().lastPiece : piece.label();
+  button.setAttribute("aria-label", piece.label());
+  const id = piece.id;
+  if (id !== null) button.addEventListener("click", () => save({ ...current, parts: togglePart(current.parts, id) }));
+  return button;
+}
+
+function partsEditor(current: Config): HTMLElement {
+  const box = el("div", "parts-editor");
+  if (selected === null) {
+    const hint = el("div", "set-help parts-hint");
+    hint.textContent = texts().partsHint;
+    box.append(hint);
+    return box;
+  }
+  const widget = selected;
+  const name = el("div", "parts-name");
+  name.textContent = texts().widgets[widget];
+  box.append(name, settingRow(texts().showOnBar, widgetOn(current.show, widget), () => save({ ...current, show: toggleWidget(current.show, widget) })));
+  const pieces = itemParts[widget];
+  if (pieces.length > 0) {
+    const row = el("div", "pieces");
+    row.append(...pieces.map((piece) => pieceButton(current, widget, piece)));
+    box.append(row);
+  }
+  return box;
+}
 
 const SETTLE_MS = 180;
 const SETTLE_EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
@@ -654,12 +696,12 @@ function renderSettings() {
     title,
     miniBar(current),
     help,
+    partsEditor(current),
     group(texts().chatsGroup, chatPills(current)),
     group(texts().monitors, monitorChoice(current)),
     group(
       texts().appearance,
       ...accentChoice(current),
-      settingRow(texts().compactMode, current.compact, (next) => save({ ...current, compact: next }), false, texts().compactDetail),
       settingRow(texts().visualizer, current.visualizer, (next) => save({ ...current, visualizer: next })),
     ),
     group(texts().language, languageChoice(current)),
@@ -719,6 +761,7 @@ async function renderTray() {
 }
 
 function show(next: PanelKind) {
+  if (next === "settings" && kind !== "settings") selected = null;
   kind = next;
   orcaView.hidden = kind !== "orca";
   systemView.hidden = kind !== "system";

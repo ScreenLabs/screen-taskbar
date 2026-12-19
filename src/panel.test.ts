@@ -24,8 +24,8 @@ vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ onFocusCha
 
 const show = { chats: true, orca: true, t3: true, screen: true, system: true, gpu: true, network: true, media: true, mic: true, obs: true };
 const order = ["orca", "screen", "system", "gpu", "network", "media", "mic", "obs"];
-const settings = { show, order, compact: false, accent: "padrao", lang: "pt" };
-const config = { show, order, monitors: "all", compact: false, notify_waiting: true, notify_done: true, notify_sound: false, autostart: true, accent: "padrao", language: "auto" };
+const settings = { show, order, parts: {}, accent: "padrao", lang: "pt" };
+const config = { show, order, monitors: "all", parts: {} as Record<string, boolean>, notify_waiting: true, notify_done: true, notify_sound: false, autostart: true, accent: "padrao", language: "auto" };
 
 function languageGroup(): HTMLElement {
   const groups = Array.from(document.querySelectorAll<HTMLElement>("#settings-view [role=radiogroup].segment"));
@@ -34,6 +34,22 @@ function languageGroup(): HTMLElement {
 
 function options(group: HTMLElement): [string, string | null][] {
   return Array.from(group.querySelectorAll("button"), (button) => [button.textContent ?? "", button.getAttribute("aria-checked")]);
+}
+
+function chipOf(widget: string): HTMLButtonElement {
+  return document.querySelector<HTMLButtonElement>(`#settings-view .bar-chip[data-widget=${widget}]`)!;
+}
+
+function pieces(): HTMLButtonElement[] {
+  return Array.from(document.querySelectorAll<HTMLButtonElement>("#settings-view .piece"));
+}
+
+function saves() {
+  return tauri.calls.filter(([command]) => command === "set_settings");
+}
+
+function lastConfig(): typeof config {
+  return saves().pop()![1]!.config as typeof config;
 }
 
 describe("settings panel", () => {
@@ -80,5 +96,41 @@ describe("settings panel", () => {
     tauri.handlers.get("settings")!({ payload: { ...settings, lang: "pt" } });
     await vi.waitFor(() => expect(document.querySelector(".set-title span")!.textContent).toBe("Configurações"));
     expect(document.querySelector(".media-empty")!.textContent).toBe("Nada tocando");
+  });
+
+  it("shows a hint until an item is picked, and no compact switch", async () => {
+    await vi.waitFor(() => expect(document.querySelector("#settings-view .parts-hint")!.textContent).toBe("Clica num item pra escolher o que aparece nele."));
+    expect(document.getElementById("settings-view")!.textContent).not.toContain("Modo compacto");
+  });
+
+  it("opens the Screen pieces when its chip is clicked, without hiding it", async () => {
+    const before = saves().length;
+    chipOf("screen").click();
+    await vi.waitFor(() => expect(pieces().length).toBe(3));
+    expect(pieces().map((piece) => piece.getAttribute("aria-pressed"))).toEqual(["true", "true", "true"]);
+    expect(pieces()[1].disabled).toBe(true);
+    expect(saves().length).toBe(before);
+    expect(chipOf("screen").classList.contains("selected")).toBe(true);
+  });
+
+  it("turns the online word off", async () => {
+    pieces()[2].click();
+    expect(lastConfig().parts).toEqual({ "screen.word": false });
+    await vi.waitFor(() => expect(pieces()[2].getAttribute("aria-pressed")).toBe("false"));
+  });
+
+  it("hides the item from its own switch", async () => {
+    const toggle = document.querySelector<HTMLButtonElement>("#settings-view .parts-editor .switch")!;
+    expect(toggle.getAttribute("aria-label")).toBe("Mostrar na barra");
+    toggle.click();
+    expect(lastConfig().show.screen).toBe(false);
+  });
+
+  it("locks RAM when CPU is off", async () => {
+    chipOf("system").click();
+    await vi.waitFor(() => expect(pieces().length).toBe(8));
+    pieces()[0].click();
+    await vi.waitFor(() => expect(pieces()[4].disabled).toBe(true));
+    expect(pieces()[1].disabled).toBe(true);
   });
 });

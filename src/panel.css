@@ -507,6 +507,76 @@ h4:not(:first-child) {
   opacity: 0.75;
 }
 
+.bar-chip.selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.parts-editor {
+  margin-top: 8px;
+}
+
+.parts-name {
+  padding: 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pieces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--sunken);
+}
+
+.piece {
+  padding: 5px 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background 0.15s, opacity 0.15s, border-color 0.15s;
+}
+
+.piece:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.piece[aria-pressed="false"] {
+  border-style: dashed;
+  border-color: rgba(255, 255, 255, 0.18);
+  background: transparent;
+  text-decoration: line-through;
+  opacity: 0.5;
+}
+
+.piece.fixed {
+  border-color: transparent;
+  background: rgba(255, 255, 255, 0.07);
+  cursor: default;
+}
+
+.piece.dim,
+.piece:disabled:not(.fixed) {
+  cursor: not-allowed;
+}
+
+.piece.dim {
+  opacity: 0.3;
+}
+
+.piece:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .bar-chip.placeholder {
   border: 1px dashed color-mix(in srgb, var(--accent) 70%, transparent);
   background: color-mix(in srgb, var(--accent) 10%, transparent);
