@@ -1,3 +1,7 @@
+:root {
+  --accent: #4ea1ff;
+}
+
 html,
 body {
   margin: 0;
@@ -288,7 +292,7 @@ h4:not(:first-child) {
 #m-fill {
   width: 0;
   height: 100%;
-  background: #e8ecf5;
+  background: var(--accent);
 }
 
 .times {
@@ -367,7 +371,7 @@ h4:not(:first-child) {
   margin: 0;
   border-radius: 2px;
   outline: none;
-  background: linear-gradient(to right, #e8ecf5 var(--fill), rgba(255, 255, 255, 0.12) var(--fill));
+  background: linear-gradient(to right, var(--accent) var(--fill), rgba(255, 255, 255, 0.12) var(--fill));
   cursor: pointer;
   appearance: none;
 }
@@ -449,7 +453,7 @@ h4:not(:first-child) {
 }
 
 .switch[aria-checked="true"] {
-  background: #4c8dff;
+  background: var(--accent);
 }
 
 .switch:disabled {
@@ -489,8 +493,8 @@ h4:not(:first-child) {
 }
 
 .choice[aria-pressed="true"] {
-  border-color: #4c8dff;
-  background: rgba(76, 141, 255, 0.16);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
 .version-line {
@@ -503,6 +507,32 @@ h4:not(:first-child) {
 
 .check-update {
   flex: none;
+  border-color: var(--accent);
+}
+
+.swatches {
+  display: flex;
+  gap: 8px;
+  padding: 4px 10px 6px;
+}
+
+.swatch {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  outline: 2px solid transparent;
+  outline-offset: 1px;
+  cursor: pointer;
+}
+
+.swatch:hover {
+  outline-color: rgba(255, 255, 255, 0.3);
+}
+
+.swatch[aria-pressed="true"] {
+  outline-color: #e8ecf5;
 }
 
 .check-update:disabled {

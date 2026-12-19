@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Accent, Chip, MediaDetails, OVERDUE_MS, ProcRow, Show, TopProcesses, Widget, formatClock, formatMemory, moveItem, panelSections, rowTime, sourceNames, widgetLabels } from "./render";
+import { Accent, BarSettings, Chip, accentNames, accents, applyAccent, MediaDetails, OVERDUE_MS, ProcRow, Show, TopProcesses, Widget, formatClock, formatMemory, moveItem, panelSections, rowTime, sourceNames, widgetLabels } from "./render";
 
 type PanelKind = "orca" | "system" | "media" | "settings";
 
@@ -37,6 +37,7 @@ interface Row {
 
 interface Snapshot {
   chips: Chip[];
+  settings: BarSettings;
 }
 
 const card = document.getElementById("card")!;
@@ -320,8 +321,17 @@ function settingRow(label: string, on: boolean, change: (next: boolean) => void,
   return row;
 }
 
+function settingLabel(text: string): HTMLElement {
+  const row = el("div", "setting");
+  const name = el("span", "setting-name");
+  name.textContent = text;
+  row.append(name);
+  return row;
+}
+
 function save(next: Config) {
   config = next;
+  applyAccent(document.documentElement, next.accent);
   invoke<Config>("set_settings", { config: next }).then((stored) => {
     config = stored;
     if (kind === "settings") renderSettings();
@@ -395,6 +405,22 @@ function monitorChoice(current: Config): HTMLElement {
   return group;
 }
 
+function accentChoice(current: Config): HTMLElement {
+  const group = el("div", "swatches");
+  for (const accent of Object.keys(accents) as Accent[]) {
+    const button = el("button", "swatch");
+    button.style.background = accents[accent];
+    button.title = accentNames[accent];
+    button.setAttribute("aria-label", accentNames[accent]);
+    button.setAttribute("aria-pressed", String(current.accent === accent));
+    button.addEventListener("click", () => {
+      if (current.accent !== accent) save({ ...current, accent });
+    });
+    group.append(button);
+  }
+  return group;
+}
+
 function checkForUpdate(button: HTMLButtonElement, status: HTMLElement) {
   button.disabled = true;
   status.classList.remove("err");
@@ -453,6 +479,8 @@ function renderSettings() {
     monitorChoice(current),
     heading("Aparência"),
     settingRow("Modo compacto", current.compact, (next) => save({ ...current, compact: next })),
+    settingLabel("Cor de destaque"),
+    accentChoice(current),
     heading("Avisos"),
     ...notices,
     heading("Sistema"),
@@ -506,8 +534,10 @@ async function start() {
     if (kind === "system") renderSystem(event.payload);
   });
   await listen<PanelKind>("panel-kind", (event) => show(event.payload));
+  applyAccent(document.documentElement, snapshot.settings.accent);
   await listen<Config>("config", (event) => {
     config = event.payload;
+    applyAccent(document.documentElement, config.accent);
     if (kind === "settings") renderSettings();
   });
   version = await getVersion();

@@ -240,6 +240,34 @@ export interface BarSettings {
   show: Show;
   order: Widget[];
   compact: boolean;
+  accent: Accent;
+}
+
+export const accents: Record<Accent, string> = {
+  azul: "#4ea1ff",
+  verde: "#3ccf7a",
+  roxo: "#a78bfa",
+  rosa: "#f472b6",
+  laranja: "#fb923c",
+  vermelho: "#f87171",
+  ciano: "#22d3ee",
+  amarelo: "#facc15",
+};
+
+export const accentNames: Record<Accent, string> = {
+  azul: "Azul",
+  verde: "Verde",
+  roxo: "Roxo",
+  rosa: "Rosa",
+  laranja: "Laranja",
+  vermelho: "Vermelho",
+  ciano: "Ciano",
+  amarelo: "Amarelo",
+};
+
+export function applyAccent(root: HTMLElement, accent: string) {
+  const color = accents[accent as Accent] ?? accents.azul;
+  root.style.setProperty("--accent", color);
 }
 
 const widgetElements: Record<Widget, string[]> = {
@@ -280,6 +308,7 @@ export function applySettings(root: HTMLElement, settings: BarSettings) {
   applyShow(root, settings.show);
   applyOrder(root, settings.order);
   document.body.classList.toggle("compact", settings.compact);
+  applyAccent(document.documentElement, settings.accent);
 }
 
 export function applyShow(root: HTMLElement, show: Show) {

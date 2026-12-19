@@ -13,7 +13,7 @@ mod update;
 mod t3;
 
 use agents::{Agent, Chip, ChipState, Notice, Source};
-use config::{Config, Show, Widget};
+use config::{Accent, Config, Show, Widget};
 use mcping::ScreenStatus;
 use panel::PanelKind;
 use serde::Serialize;
@@ -45,10 +45,11 @@ struct BarSettings {
     show: Show,
     order: Vec<Widget>,
     compact: bool,
+    accent: Accent,
 }
 
 fn bar_settings(config: &Config) -> BarSettings {
-    BarSettings { show: config.show, order: config.order.clone(), compact: config.compact }
+    BarSettings { show: config.show, order: config.order.clone(), compact: config.compact, accent: config.accent }
 }
 
 #[derive(Default)]

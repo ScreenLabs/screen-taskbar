@@ -1,3 +1,7 @@
+:root {
+  --accent: #4ea1ff;
+}
+
 html,
 body {
   margin: 0;
@@ -79,7 +83,7 @@ body {
 }
 
 .dot.working {
-  background: #4ea1ff;
+  background: var(--accent);
 }
 
 .dot.waiting {
@@ -132,7 +136,12 @@ body {
   flex: none;
   width: 13px;
   height: 13px;
-  opacity: 0.7;
+  color: var(--accent);
+}
+
+.meter .word {
+  color: var(--accent);
+  opacity: 0.85;
 }
 
 #net {
@@ -141,7 +150,7 @@ body {
 
 #net .arrow {
   width: 1.2ch;
-  opacity: 0.6;
+  color: var(--accent);
 }
 
 #net-down,
@@ -201,7 +210,7 @@ body.compact #orca-done .text {
 #media .note {
   flex: none;
   margin-right: 2px;
-  opacity: 0.7;
+  color: var(--accent);
 }
 
 #media .note,
