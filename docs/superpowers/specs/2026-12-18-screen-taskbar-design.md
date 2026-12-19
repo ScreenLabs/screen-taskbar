@@ -172,3 +172,76 @@ Revised 2026-12-18. The owner found the colored dots unintuitive ("muito pouco i
 - The three transport buttons in the bar keep working without opening the panel.
 - RAM (owner picked): the panel window is created when it opens and destroyed when it closes, so a closed panel costs no memory. Opening takes a fraction of a second longer.
 - The 0.2.0 release is published only after the owner tests the installed build.
+
+## v3 — every monitor, settings panel, GPU and network (owner, 2026-12-18)
+
+The owner has two monitors and the bar only shows on the primary one: "tem que aparecer em todas telas, ou ter uma config para aparecer". He also asked for a settings panel ("devemos fazer tipo um painel de config?") and picked two new readings, network speed and GPU. Where v3 and the sections above disagree, v3 wins. Release as 0.3.0, after the owner tests the installed build.
+
+### Approaches
+
+- **Monitors.** One bar window per taskbar (picked): Windows draws a separate taskbar on each monitor (`Shell_TrayWnd` on the primary, one `Shell_SecondaryTrayWnd` per other monitor, each with its own Start button), so each gets its own bar placed by the same rule as today. One wide window spanning monitors cannot sit inside two taskbars at different positions; a fixed number of windows in `tauri.conf.json` breaks when a monitor is plugged or unplugged.
+- **Settings UI.** A fourth panel kind in the existing flyout (owner picked) over a normal window with a title bar: same look as the Orca and music panels, closes on click outside, created on open and destroyed on close like the others.
+- **GPU.** Windows performance counters, usage only, any vendor (owner picked) over NVIDIA's NVML (usage and temperature, NVIDIA only) and the undocumented-ish D3DKMT adapter data (any vendor, usage and temperature, more fragile).
+- **Network.** Interface byte counters from Windows, hardware interfaces only. Summing every interface double counts: the owner's PC has a WSL virtual adapter next to the real Ethernet card.
+
+### Every monitor
+
+- `monitors = "all" | "primary"` in config, default `all`. With `all`, every taskbar Windows shows gets a bar; with `primary`, only `Shell_TrayWnd`. If the user turned off "show taskbar on all displays", there are no secondary taskbars and so no extra bars.
+- Placement per taskbar is the v1 rule: inside that taskbar's empty left area, right edge at its Start button minus the margin. Each taskbar's own Start button is looked up (UI Automation, `AutomationId` `StartButton`) under that taskbar window. Measured on the owner's PC: secondary taskbar `-1920,1032,0,1080`, its Start button at x `-1312`.
+- Each bar is owned by its own taskbar window, so it stays above that taskbar and hides with it.
+- Bars appear and disappear within about a second when a monitor is plugged, unplugged, or a taskbar is moved or resized.
+- **Fullscreen is per monitor** (builder's call): a bar hides only when the foreground window is fullscreen on that bar's monitor (its rect covers the monitor; the desktop and shell windows don't count). Today one fullscreen game hides the bar everywhere; with two monitors the other bar should stay. Auto-hide taskbar still hides every bar (it is a global setting).
+- All bars show the same data: one set of pollers, every event goes to every bar. Each bar fits its own width with the existing drop order.
+- A panel (any kind) opens above the bar that was clicked, clamped to that monitor's work area. Opening a panel from another bar closes the open one first. The right-click menu opens on the clicked bar.
+- Each extra bar costs memory (one more WebView). The builder measures it and reports the number; no target beyond "don't double".
+
+### Settings panel
+
+- Right-click on any bar opens the native menu with two items: **Configurações…** and **Sair**. The quick checkboxes of v2 move into the panel (builder's call: one place to change things, nothing to keep in sync).
+- **Configurações…** opens the fourth panel kind, anchored above the clicked bar at the click position, same card style, title "Configurações". Every change applies and saves at once (no Save button), and every bar updates live.
+- Sections, in order:
+  - **Barra** — a list of the six widgets in bar order, each row with a drag handle, its name and an on/off switch: **Orca**, **Screen**, **CPU e RAM**, **GPU**, **Rede**, **Música**. Dragging a row changes the order on every bar. Default order is that list.
+  - **Monitores** — two choices: "Todos os monitores" / "Só o principal".
+  - **Aparência** — switch **Modo compacto**.
+  - **Avisos** — switches **Quando precisa de você**, **Quando termina**, **Com som**.
+  - **Sistema** — switch **Iniciar com o Windows**; a muted line with the version ("Versão 0.3.0").
+- Config keys: `order` (list of widget names), `[show]` gains `gpu` and `network`, `monitors`, `compact`, `notify_waiting`, `notify_done`, `notify_sound`. The v2 `notifications` key migrates: a config with `notifications = false` loads with both `notify_waiting` and `notify_done` off. Unknown or missing names in `order` are dropped or appended in default order, so a hand-edited file never loses a widget.
+- With the Orca widget off there is no Orca polling and so no toasts; the three **Avisos** switches then show dimmed with the muted line "Ligue o Orca na barra pra receber avisos" (builder's call).
+- Defaults: everything on except `compact` and `notify_sound` (toasts are silent today; sound on uses the Windows default toast sound).
+- A widget switched off stops its polling, as in v2 (GPU and network counters are not read while hidden).
+- Drop order when space is short, with the new widgets: `· N terminaram`, the media title, the network reading, the word "online", the GPU reading, `· N rodando`, the whole media group, RAM, CPU. The drop order stays fixed whatever the user's bar order is. The waiting part never drops.
+
+### Compact mode
+
+- Words go, numbers stay, and every number keeps a mark that says what it is:
+  - Orca: `1 esperando você · 7 rodando · 2 terminaram` becomes `● 1 · 7 · 2`, the three counts in the colors of their states (amber or red waiting, normal running, muted done). Zero parts are still left out.
+  - Screen: the logo and the count, no word "online".
+  - CPU, RAM, GPU: a small icon each instead of the word, then the number.
+  - Network: `↓ 2,4 ↑ 0,1` in MB/s with no unit, always one decimal, so idle reads `↓ 0,0 ↑ 0,0` (builder's call).
+  - Music: note and buttons, no title.
+- Hovering a compact value shows the full text as a tooltip.
+
+### GPU
+
+- Usage % like Task Manager: from the `\GPU Engine(*)\Utilization Percentage` counters, sum each engine's utilization across processes, then take the busiest engine; clamp 0–100. Read every system tick (1 s).
+- Two graphics cards: the busiest engine across all adapters (builder's call).
+- Bar: `GPU 34%` next to CPU and RAM, same width rules as CPU so it does not jitter. Clicking it opens the System panel.
+- No counters (old driver, remote session): the GPU reading is hidden, no error.
+
+### Network
+
+- Hardware interfaces only, that are up (Windows flags them as hardware; virtual adapters like WSL, Hyper-V and VPN don't count). Every such interface is summed, so wired plus Wi-Fi adds up (builder's call). Rate = byte delta / elapsed time, every system tick.
+- Bar: `↓ 2,4 MB/s ↑ 120 KB/s`. PT-BR decimal comma; under 10 one decimal, from 10 whole numbers; KB/s under 1 MB/s, `0 KB/s` when idle. Fixed width per number so it does not jitter. Clicking it opens the System panel.
+
+### v3 non-goals
+
+- GPU temperature and per-process GPU or network usage.
+- A different widget set per monitor.
+- Screen ping and a keyboard shortcut (offered, not picked).
+
+### v3 left to the builder
+
+- How bar windows are created and destroyed at runtime (label scheme, which thread) and how capabilities cover them.
+- Taskbar enumeration and rect source per taskbar.
+- Drag-and-drop implementation in the settings list.
+- The compact-mode icons (simple inline SVGs matching the existing note glyph).
