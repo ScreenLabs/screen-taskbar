@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- **Microfone** na barra: clique muta ou desmuta todos os mics do Windows. Mutado fica vermelho e riscado.
+- **OBS** na barra quando ele está aberto: mostra **● REC** e **LIVE** com o tempo, e o clique traz o OBS pra frente. Precisa do servidor WebSocket ligado no OBS.
+- **Cor de destaque** em Configurações › Aparência, e passar o mouse no **↑ Atualizar** mostra o que mudou na versão nova.
+
 ## 0.3.3
 
 - O menu do botão direito abre inteiro acima da barra: o **Sair** não fica mais escondido, e o menu não some sozinho ao abrir.

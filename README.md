@@ -7,7 +7,9 @@ Widgets dentro da própria taskbar do Windows 11, no espaço vazio à esquerda:
 - **quantos jogadores estão online na Screen**, com o ícone do servidor;
 - **CPU, RAM e GPU**. Clicando mostra os 5 programas que mais gastam;
 - **rede**: velocidade de download e upload, só das placas de verdade (WSL, Hyper-V e VPN não entram);
-- **música tocando** (Spotify, YouTube ou qualquer player que o Windows reconheça), com voltar, pausar e pular. Clicando no título abre capa, tempo e volume.
+- **música tocando** (Spotify, YouTube ou qualquer player que o Windows reconheça), com voltar, pausar e pular. Clicando no título abre capa, tempo e volume;
+- **microfone**: clique muta ou desmuta todos os mics do Windows (vermelho e riscado quando mutado);
+- **OBS**, só quando ele está aberto: **● REC** e **LIVE** com o tempo. Clicando traz o OBS pra frente. Para ver REC e LIVE, ligue o servidor WebSocket no OBS (Ferramentas › Configurações do WebSocket); a senha é lida sozinha do OBS.
 
 Aparece na taskbar de **todos os monitores**.
 
@@ -17,6 +19,7 @@ Botão direito na barra › **Configurações…** abre o painel com:
 - Orca e T3 Code separados;
 - todos os monitores ou só o principal;
 - modo compacto (só ícones e números; passando o mouse mostra o texto completo);
+- cor de destaque (8 cores);
 - avisos de "precisa de você" e de "terminou", com ou sem som;
 - iniciar com o Windows.
 
@@ -70,7 +73,8 @@ notify_sound = false
 autostart = true
 compact = false
 monitors = "all"
-order = ["orca", "screen", "system", "gpu", "network", "media"]
+accent = "azul"
+order = ["orca", "screen", "system", "gpu", "network", "media", "mic", "obs"]
 
 [show]
 orca = true
@@ -80,9 +84,11 @@ system = true
 gpu = true
 network = true
 media = true
+mic = true
+obs = true
 ```
 
-`monitors` aceita `"all"` ou `"primary"`. Em `order`, nomes desconhecidos são ignorados e os que faltam entram no fim.
+`monitors` aceita `"all"` ou `"primary"`. `accent` aceita `azul`, `verde`, `roxo`, `rosa`, `laranja`, `vermelho`, `ciano` ou `amarelo`. Em `order`, nomes desconhecidos são ignorados e os que faltam entram no fim.
 
 `orca_cli = "C:/caminho/orca.exe"` força o executável do Orca; sem ele, usa `ORCA_CLI_COMMAND` ou `orca` do PATH.
 
