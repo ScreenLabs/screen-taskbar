@@ -256,6 +256,10 @@ export function texts(): Texts {
   return tables[current];
 }
 
+export function languageOptions(): [LanguageSetting, string][] {
+  return [["auto", texts().automatic], ...(Object.keys(tables) as Lang[]).map((lang): [LanguageSetting, string] => [lang, languageNames[lang]])];
+}
+
 const numberFormats = new Map<string, Intl.NumberFormat>();
 
 export function formatNumber(value: number, fractionDigits = 0): string {

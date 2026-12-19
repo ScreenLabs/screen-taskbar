@@ -1,7 +1,7 @@
 import indexHtml from "../index.html?raw";
 import panelHtml from "../panel.html?raw";
 import { afterEach, describe, expect, it } from "vitest";
-import { Lang, currentLang, formatNumber, languageNames, localize, replyError, setLang, tables, texts } from "./i18n";
+import { Lang, currentLang, formatNumber, languageNames, languageOptions, localize, replyError, setLang, tables, texts } from "./i18n";
 
 afterEach(() => {
   setLang("pt");
@@ -26,6 +26,20 @@ describe("language", () => {
 
   it("selector names are never translated", () => {
     expect(languageNames).toEqual({ pt: "Português", en: "English" });
+  });
+
+  it("the selector offers automatic first, then each language by its own name", () => {
+    expect(languageOptions()).toEqual([
+      ["auto", "Automático"],
+      ["pt", "Português"],
+      ["en", "English"],
+    ]);
+    setLang("en");
+    expect(languageOptions()).toEqual([
+      ["auto", "Automatic"],
+      ["pt", "Português"],
+      ["en", "English"],
+    ]);
   });
 });
 

@@ -12,7 +12,7 @@
       <div id="system-view" hidden></div>
       <div id="settings-view" hidden></div>
       <div id="media-view" hidden>
-        <div class="media-empty empty">Nada tocando</div>
+        <div class="media-empty empty" data-i18n="nothingPlaying">Nada tocando</div>
         <div class="media-main">
           <div class="art-box">
             <img id="art" alt="" hidden />
@@ -30,17 +30,17 @@
           <div class="times"><span id="m-pos"></span><span id="m-dur"></span></div>
         </div>
         <div class="media-controls">
-          <button class="ctl" data-action="previous" aria-label="Anterior"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M3 2h2v12H3zM14 2v12L6 8z" fill="currentColor"/></svg></button>
-          <button class="ctl main" data-action="toggle" aria-label="Tocar ou pausar">
+          <button class="ctl" data-action="previous" aria-label="Anterior" data-i18n-label="previous"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M3 2h2v12H3zM14 2v12L6 8z" fill="currentColor"/></svg></button>
+          <button class="ctl main" data-action="toggle" aria-label="Tocar ou pausar" data-i18n-label="playPause">
             <svg class="icon-play" viewBox="0 0 16 16" width="18" height="18"><path d="M4 2l10 6-10 6z" fill="currentColor"/></svg>
             <svg class="icon-pause" viewBox="0 0 16 16" width="18" height="18"><path d="M3 2h4v12H3zM9 2h4v12H9z" fill="currentColor"/></svg>
           </button>
-          <button class="ctl" data-action="next" aria-label="Próxima"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M11 2h2v12h-2zM2 2v12l8-6z" fill="currentColor"/></svg></button>
+          <button class="ctl" data-action="next" aria-label="Próxima" data-i18n-label="next"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M11 2h2v12h-2zM2 2v12l8-6z" fill="currentColor"/></svg></button>
         </div>
-        <div class="media-volume-label" hidden>Volume do Windows</div>
-        <div class="media-volume" hidden title="Volume geral do Windows, o mesmo do ícone de som da barra de tarefas.">
+        <div class="media-volume-label" hidden data-i18n="windowsVolume">Volume do Windows</div>
+        <div class="media-volume" hidden title="Volume geral do Windows, o mesmo do ícone de som da barra de tarefas." data-i18n-title="windowsVolumeHint">
           <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2 6h3l4-3v10L5 10H2zM11 5.5a3.5 3.5 0 0 1 0 5M12.5 3.5a6 6 0 0 1 0 9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <input id="m-volume" type="range" min="0" max="100" step="1" aria-label="Volume do Windows" />
+          <input id="m-volume" type="range" min="0" max="100" step="1" aria-label="Volume do Windows" data-i18n-label="windowsVolume" />
           <span id="m-volume-value"></span>
         </div>
       </div>
