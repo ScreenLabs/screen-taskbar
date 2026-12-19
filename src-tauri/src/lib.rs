@@ -1074,6 +1074,7 @@ pub fn run() {
             guard::not_quitting();
             if !cfg!(debug_assertions) {
                 std::thread::spawn(legacy::remove_old_install);
+                guard::record(&format!("app started pid={}", std::process::id()));
                 guard::spawn();
             }
             apply_autostart(app.handle(), config.autostart);

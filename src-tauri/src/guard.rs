@@ -18,6 +18,10 @@ pub fn exit_text(code: u32) -> String {
     format!("0x{code:08X}")
 }
 
+pub fn ended_line(code: u32, lived: Duration, quit_asked: bool, reopen: bool) -> String {
+    format!("app ended code={} after {}s quit={quit_asked} reopen={reopen}", exit_text(code), lived.as_secs())
+}
+
 pub fn append(path: &Path, line: &str, limit: u64) {
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
@@ -109,9 +113,7 @@ pub fn run(pid: u32) {
     let lived = started.elapsed();
     let quit_asked = take(&quit_path());
     let reopen = should_reopen(lived, quit_asked);
-    if !quit_asked {
-        record(&format!("app ended code={} after {}s reopen={reopen}", exit_text(code), lived.as_secs()));
-    }
+    record(&ended_line(code, lived, quit_asked, reopen));
     if !reopen {
         return;
     }
@@ -130,6 +132,12 @@ mod tests {
         assert!(should_reopen(Duration::from_secs(600), false));
         assert!(!should_reopen(Duration::from_secs(600), true));
         assert!(!should_reopen(Duration::from_secs(5), false));
+    }
+
+    #[test]
+    fn every_exit_is_written_even_a_quit() {
+        assert_eq!(ended_line(1, Duration::from_secs(90), true, false), "app ended code=0x00000001 after 90s quit=true reopen=false");
+        assert_eq!(ended_line(0, Duration::from_secs(3), false, false), "app ended code=0x00000000 after 3s quit=false reopen=false");
     }
 
     #[test]
