@@ -394,15 +394,24 @@ export function formatDuration(ms: number): string {
 
 const OBS_WEBSOCKET_HINT = "Ligue o servidor WebSocket no OBS (Ferramentas › Configurações do WebSocket) pra ver REC e LIVE aqui.";
 
+function obsPart(text: string, on: boolean): HTMLElement {
+  const part = document.createElement("span");
+  part.className = "obs-part";
+  const dot = document.createElement("span");
+  dot.className = on ? "obs-dot on" : "obs-dot";
+  part.append(dot, text);
+  return part;
+}
+
 export function renderObs(el: HTMLElement, status: ObsStatus | null) {
   el.hidden = status === null;
   if (!status) return;
-  const parts: string[] = [];
-  if (status.streaming) parts.push(`LIVE ${formatDuration(status.streamMs)}`);
-  if (status.recording) parts.push(`● REC ${formatDuration(status.recordMs)}`);
+  const parts: HTMLElement[] = [];
+  if (status.streaming) parts.push(obsPart(`LIVE ${formatDuration(status.streamMs)}`, true));
+  if (status.recording) parts.push(obsPart(`REC ${formatDuration(status.recordMs)}`, true));
   const live = parts.length > 0;
   el.classList.toggle("live", live);
-  el.textContent = live ? parts.join(" · ") : "● OBS";
+  el.replaceChildren(...(live ? parts : [obsPart("OBS", false)]));
   el.title = !status.connected ? OBS_WEBSOCKET_HINT : live ? "Clique pra abrir o OBS." : "OBS aberto. Clique pra abrir.";
 }
 
@@ -442,7 +451,7 @@ export function renderSystem(root: HTMLElement, stats: SystemStats, compact = fa
   }
 }
 
-const dropOrder = ["#orca-done", "#media-title", "#net", "#obs", "#online-word", "#gpu-meter", "#mic", "#orca-working", "#media", "#ram-meter", "#cpu-meter"];
+const dropOrder = ["#orca-done", "#media-title", "#net", "#obs", "#online-word", "#gpu-meter", "#orca-working", "#media", "#ram-meter", "#cpu-meter", "#mic"];
 
 function lastVisiblePart(el: HTMLElement): boolean {
   const pill = el.closest("#orca-pill");

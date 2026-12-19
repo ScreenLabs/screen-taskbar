@@ -310,12 +310,49 @@ body.compact #orca-done .text {
 }
 
 .obs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   font-weight: 600;
-  opacity: 0.6;
   cursor: pointer;
 }
 
-.obs.live {
+.obs-part {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  opacity: 0.6;
+}
+
+.obs.live .obs-part {
   color: #ff5d5d;
   opacity: 1;
+}
+
+.obs-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.obs-dot.on {
+  width: 9px;
+  height: 9px;
+  background: #ff3b3b;
+  box-shadow: 0 0 0 0 rgba(255, 59, 59, 0.55);
+  animation: on-air 1.6s ease-out infinite;
+}
+
+@keyframes on-air {
+  0% {
+    box-shadow: 0 0 0 0 rgba(255, 59, 59, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 5px rgba(255, 59, 59, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 59, 59, 0);
+  }
 }

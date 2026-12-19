@@ -92,7 +92,8 @@ describe("renderObs", () => {
     const el = obs();
     renderObs(el, { ...idle, connected: false });
     expect(el.hidden).toBe(false);
-    expect(el.textContent).toBe("● OBS");
+    expect(el.textContent).toBe("OBS");
+    expect(el.querySelectorAll(".obs-dot").length).toBe(1);
     expect(el.classList.contains("live")).toBe(false);
     expect(el.title).toContain("Ligue o servidor WebSocket no OBS");
   });
@@ -100,21 +101,24 @@ describe("renderObs", () => {
   it("shows idle", () => {
     const el = obs();
     renderObs(el, idle);
-    expect(el.textContent).toBe("● OBS");
+    expect(el.textContent).toBe("OBS");
     expect(el.title).toBe("OBS aberto. Clique pra abrir.");
   });
 
   it("shows recording time", () => {
     const el = obs();
     renderObs(el, { ...idle, recording: true, recordMs: 754_000 });
-    expect(el.textContent).toBe("● REC 12:34");
+    expect(el.textContent).toBe("REC 12:34");
+    expect(el.querySelectorAll(".obs-dot.on").length).toBe(1);
     expect(el.classList.contains("live")).toBe(true);
   });
 
   it("puts live before rec", () => {
     const el = obs();
     renderObs(el, { ...idle, recording: true, recordMs: 754_000, streaming: true, streamMs: 3_723_000 });
-    expect(el.textContent).toBe("LIVE 1:02:03 · ● REC 12:34");
+    expect(el.textContent).toBe("LIVE 1:02:03REC 12:34");
+    expect(el.querySelectorAll(".obs-dot.on").length).toBe(2);
+    expect(el.querySelector(".obs-part")!.textContent).toBe("LIVE 1:02:03");
   });
 });
 
