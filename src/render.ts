@@ -330,11 +330,12 @@ export interface UpdateOffer {
 }
 
 export function updateTooltip(version: string, notes: string | null): string {
-  const lines = (notes ?? "")
+  const all = (notes ?? "")
     .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0)
-    .map((line) => line.replace(/^[-*]\s+/, "• "));
+    .map((line) => line.trim().replace(/\*\*|__|`/g, ""))
+    .filter((line) => line.length > 0);
+  const items = all.filter((line) => /^[-*]\s+/.test(line));
+  const lines = (items.length > 0 ? items : all).map((line) => line.replace(/^[-*]\s+/, "• "));
   if (lines.length === 0) return `Versão ${version} disponível. Clique pra atualizar agora.`;
   return `Versão ${version} disponível\n\n${lines.join("\n")}\n\nClique pra atualizar agora.`;
 }
