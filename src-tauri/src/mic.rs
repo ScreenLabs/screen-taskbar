@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicU64, Ordering};
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::{DEVICE_STATE_ACTIVE, IMMDeviceEnumerator, MMDeviceEnumerator, eCapture, eConsole};
 use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
@@ -38,12 +39,42 @@ pub fn set_muted(mute: bool) -> bool {
 
 pub fn toggle() -> Option<bool> {
     let next = !muted()?;
-    set_muted(next).then_some(next)
+    if !set_muted(next) {
+        return None;
+    }
+    muted()
+}
+
+#[derive(Default)]
+pub struct MicGate(AtomicU64);
+
+impl MicGate {
+    pub fn read(&self) -> u64 {
+        self.0.load(Ordering::SeqCst)
+    }
+
+    pub fn bump(&self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+
+    pub fn current(&self, seen: u64) -> bool {
+        self.read() == seen
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn toggle_makes_older_reads_stale() {
+        let gate = MicGate::default();
+        let seen = gate.read();
+        assert!(gate.current(seen));
+        gate.bump();
+        assert!(!gate.current(seen));
+        assert!(gate.current(gate.read()));
+    }
 
     #[test]
     #[ignore]
