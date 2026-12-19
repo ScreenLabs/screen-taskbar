@@ -9,7 +9,7 @@ mod panel;
 mod placement;
 mod system;
 
-use config::{Config, Show};
+use config::{Config, Show, Widget};
 use mcping::ScreenStatus;
 use orca::{Chip, ChipState};
 use panel::PanelKind;
@@ -32,7 +32,19 @@ struct Snapshot {
     screen: ScreenStatus,
     chips: Vec<Chip>,
     media: Option<media::MediaInfo>,
+    settings: BarSettings,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BarSettings {
     show: Show,
+    order: Vec<Widget>,
+    compact: bool,
+}
+
+fn bar_settings(config: &Config) -> BarSettings {
+    BarSettings { show: config.show, order: config.order.clone(), compact: config.compact }
 }
 
 #[derive(Default)]
@@ -228,8 +240,36 @@ fn on_menu(app: &AppHandle, id: &str) {
     if id == MENU_AUTOSTART {
         apply_autostart(app, updated.autostart);
     }
-    app.state::<State>().snapshot.lock().unwrap().show = updated.show;
-    let _ = app.emit("settings", updated.show);
+    publish_settings(app, &updated);
+}
+
+fn publish_settings(app: &AppHandle, config: &Config) {
+    let bar = bar_settings(config);
+    app.state::<State>().snapshot.lock().unwrap().settings = bar.clone();
+    let _ = app.emit("settings", bar);
+    let _ = app.emit_to("panel", "config", config.clone());
+}
+
+#[tauri::command]
+fn get_settings(app: AppHandle) -> Config {
+    settings(&app)
+}
+
+#[tauri::command]
+fn set_settings(app: AppHandle, config: Config) -> Config {
+    let mut config = config;
+    config.order = config::normalize_order(&config.order);
+    let previous = {
+        let state = app.state::<State>();
+        let mut stored = state.settings.lock().unwrap();
+        std::mem::replace(&mut *stored, config.clone())
+    };
+    let _ = config::save(&config::config_path(), &config);
+    if previous.autostart != config.autostart {
+        apply_autostart(&app, config.autostart);
+    }
+    publish_settings(&app, &config);
+    config
 }
 
 #[tauri::command]
@@ -365,9 +405,12 @@ async fn reply(id: String, text: String, config: tauri::State<'_, Config>) -> Re
     orca::send_reply(&cli, &id, text).await
 }
 
-fn notify(app: &AppHandle, notices: Vec<orca::Notice>) {
+fn notify(app: &AppHandle, notices: Vec<orca::Notice>, sound: bool) {
     for notice in notices {
         let mut builder = app.notification().builder().title(notice.title);
+        if sound {
+            builder = builder.sound("Default");
+        }
         if !notice.body.is_empty() {
             builder = builder.body(notice.body);
         }
@@ -382,10 +425,21 @@ fn start_pollers(app: &AppHandle, config: Config) {
         let Ok(mut sampler) = system::SystemSampler::new() else {
             return;
         };
+        let mut gpu: Option<gpu::GpuSampler> = None;
+        let mut net = network::NetSampler::new();
         let mut tick: u64 = 0;
         loop {
             tokio::time::sleep(interval).await;
-            if !settings(&handle).show.system {
+            let show = settings(&handle).show;
+            if !show.gpu {
+                gpu = None;
+            } else if gpu.is_none() {
+                gpu = gpu::GpuSampler::new();
+            }
+            if !show.network {
+                net = network::NetSampler::new();
+            }
+            if !(show.system || show.gpu || show.network) {
                 continue;
             }
             tick += 1;
@@ -394,7 +448,9 @@ fn start_pollers(app: &AppHandle, config: Config) {
                 let top = system::top_processes(&sampler.processes(), TOP_PROCESSES);
                 let _ = handle.emit_to("panel", "processes", top);
             }
-            let stats = sampler.sample();
+            let mut stats = sampler.sample();
+            stats.gpu_percent = gpu.as_mut().and_then(|g| g.sample());
+            stats.net = if show.network { net.sample() } else { None };
             handle.state::<State>().snapshot.lock().unwrap().system = Some(stats.clone());
             let _ = handle.emit("system", stats);
         }
@@ -439,9 +495,7 @@ fn start_pollers(app: &AppHandle, config: Config) {
             if let Ok(json) = orca::fetch_agents_json(&cli).await {
                 let agents = orca::parse_agents(&json);
                 let notices = orca::transitions(previous.as_deref(), &agents);
-                if current.notify_waiting || current.notify_done {
-                    notify(&handle, notices);
-                }
+                notify(&handle, orca::wanted_notices(notices, current.notify_waiting, current.notify_done), current.notify_sound);
                 previous = orca::next_previous(previous.take(), agents.clone());
                 *handle.state::<State>().agents.lock().unwrap() = agents;
             }
@@ -499,12 +553,12 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(State {
             settings: Mutex::new(config.clone()),
-            snapshot: Mutex::new(Snapshot { show: config.show, ..Default::default() }),
+            snapshot: Mutex::new(Snapshot { settings: bar_settings(&config), ..Default::default() }),
             ..Default::default()
         })
         .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
         .manage(config.clone())
-        .invoke_handler(tauri::generate_handler![snapshot, open_orca, reply, toggle_panel, panel_height, hide_panel, media_control, show_menu, panel_kind, media_art, media_volume])
+        .invoke_handler(tauri::generate_handler![snapshot, open_orca, reply, toggle_panel, panel_height, hide_panel, media_control, show_menu, panel_kind, media_art, media_volume, get_settings, set_settings])
         .setup(move |app| {
             apply_autostart(app.handle(), config.autostart);
             start_pollers(app.handle(), config.clone());
@@ -517,4 +571,19 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bar_settings_carries_order_and_compact() {
+        let mut config = Config::default();
+        config.compact = true;
+        config.show.gpu = false;
+        let bar = bar_settings(&config);
+        assert!(bar.compact && !bar.show.gpu);
+        assert_eq!(bar.order, config::Widget::ALL.to_vec());
+    }
 }

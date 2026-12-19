@@ -5,6 +5,8 @@ use serde::Serialize;
 pub struct SystemStats {
     pub cpu_percent: u8,
     pub ram_used_gb: u32,
+    pub gpu_percent: Option<u8>,
+    pub net: Option<crate::network::NetRate>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -94,6 +96,8 @@ impl SystemSampler {
         SystemStats {
             cpu_percent: cpu_to_percent(self.system.global_cpu_usage()),
             ram_used_gb: bytes_to_gb(self.system.used_memory()),
+            gpu_percent: None,
+            net: None,
         }
     }
 }

@@ -56,6 +56,16 @@ pub struct Notice {
     pub body: String,
 }
 
+pub fn wanted_notices(notices: Vec<Notice>, waiting: bool, done: bool) -> Vec<Notice> {
+    notices
+        .into_iter()
+        .filter(|notice| match notice.kind {
+            NoticeKind::Waiting => waiting,
+            NoticeKind::Done => done,
+        })
+        .collect()
+}
+
 const NO_TITLE: &str = "Sem título";
 const NOTICE_BODY_CHARS: usize = 120;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -484,5 +494,16 @@ mod tests {
     #[test]
     fn resolve_cli_prefers_override() {
         assert_eq!(resolve_cli(Some("C:/x/orca.exe")), "C:/x/orca.exe");
+    }
+
+    #[test]
+    fn notices_filtered_by_type() {
+        let notices = vec![
+            Notice { kind: NoticeKind::Waiting, title: "a precisa de você".into(), body: String::new() },
+            Notice { kind: NoticeKind::Done, title: "b terminou".into(), body: String::new() },
+        ];
+        assert_eq!(wanted_notices(notices.clone(), true, false).len(), 1);
+        assert_eq!(wanted_notices(notices.clone(), false, true)[0].title, "b terminou");
+        assert!(wanted_notices(notices, false, false).is_empty());
     }
 }
