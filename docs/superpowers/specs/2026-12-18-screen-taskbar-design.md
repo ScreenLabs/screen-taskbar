@@ -336,7 +336,7 @@ The owner asked for "wow" ideas from similar apps (NotchNook and Alcove on the M
 ### File tray
 
 - Drop one or more files or folders anywhere on the bar. While dragging over it, the bar shows a drop island "Solte pra guardar" in the accent color.
-- New widget `tray` (label "Bandeja"): a tray icon + count, hidden while empty. Click opens a panel listing the items: Windows file icon, name, folder path in gray, a remove ×, and a "Limpar" footer button.
+- New widget `tray` (label "Bandeja"): a tray icon + count, hidden while empty. Click opens a panel listing the items: a file-type icon (folder, image, video, audio, document, archive, other; builder's call over the Windows shell icon), name, folder path in gray, a remove ×, and a "Limpar" footer button.
 - Drag an item out of the panel to any app (Discord, Explorer, browser upload) as a real file drag; Explorer gets a copy, never a move (builder's call). Double-click opens the file with its default app.
 - Stored in `%APPDATA%\taskbar\tray.json` as paths, newest first, at most 30 (oldest falls off). Items whose path no longer exists disappear when the list is loaded or the panel opens. Dropping a path already in the tray moves it to the top.
 
