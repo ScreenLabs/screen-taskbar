@@ -5,6 +5,7 @@
 - **Microfone** na barra: clique muta ou desmuta todos os mics do Windows. Mutado fica vermelho e riscado.
 - **OBS** na barra quando ele está aberto: mostra **● REC** e **LIVE** com o tempo, e o clique traz o OBS pra frente. Precisa do servidor WebSocket ligado no OBS.
 - **Cor de destaque** em Configurações › Aparência (8 prontas ou qualquer cor), e passar o mouse no **↑ Atualizar** mostra o que mudou na versão nova.
+- **Configurações** com visual novo: uma mini barra no topo pra ligar, desligar e arrastar cada parte, e o painel agora é grafite e segue a tua cor.
 
 ## 0.3.3
 
