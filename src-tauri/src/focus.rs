@@ -1,11 +1,12 @@
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM};
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
 use windows::Win32::UI::Input::KeyboardAndMouse::{KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_MENU, keybd_event};
+use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    BringWindowToTop, EnumWindows, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SW_RESTORE,
+    BringWindowToTop, EnumWindows, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SW_RESTORE, SW_SHOWNORMAL,
     SetForegroundWindow, ShowWindow,
 };
-use windows::core::{BOOL, PWSTR};
+use windows::core::{BOOL, HSTRING, PCWSTR, PWSTR, w};
 
 fn process_image(hwnd: HWND) -> Option<String> {
     let mut pid = 0u32;
@@ -27,14 +28,28 @@ pub fn process_path(pid: u32) -> Option<String> {
     }
 }
 
-unsafe extern "system" fn find_orca(hwnd: HWND, lparam: LPARAM) -> BOOL {
+struct Search {
+    matches: fn(&str) -> bool,
+    found: HWND,
+}
+
+fn is_orca(exe: &str) -> bool {
+    exe == "orca.exe"
+}
+
+fn is_t3(exe: &str) -> bool {
+    exe.starts_with("t3 code") && exe.ends_with(".exe")
+}
+
+unsafe extern "system" fn find_window(hwnd: HWND, lparam: LPARAM) -> BOOL {
     unsafe {
         if !IsWindowVisible(hwnd).as_bool() || GetWindowTextLengthW(hwnd) == 0 {
             return BOOL(1);
         }
-        let is_orca = process_image(hwnd).is_some_and(|path| path.to_lowercase().ends_with("\\orca.exe"));
-        if is_orca {
-            *(lparam.0 as *mut HWND) = hwnd;
+        let search = &mut *(lparam.0 as *mut Search);
+        let image = process_image(hwnd).unwrap_or_default().to_lowercase();
+        if (search.matches)(image.rsplit('\\').next().unwrap_or_default()) {
+            search.found = hwnd;
             return BOOL(0);
         }
         BOOL(1)
@@ -58,10 +73,37 @@ pub fn focus_window(raw: isize) -> bool {
     force_foreground(HWND(raw as *mut std::ffi::c_void))
 }
 
-pub fn bring_orca_to_front() -> bool {
-    let mut found = HWND::default();
+fn bring_to_front(matches: fn(&str) -> bool) -> bool {
+    let mut search = Search { matches, found: HWND::default() };
     unsafe {
-        let _ = EnumWindows(Some(find_orca), LPARAM(&mut found as *mut HWND as isize));
+        let _ = EnumWindows(Some(find_window), LPARAM(&mut search as *mut Search as isize));
     }
-    !found.is_invalid() && force_foreground(found)
+    !search.found.is_invalid() && force_foreground(search.found)
+}
+
+pub fn bring_orca_to_front() -> bool {
+    bring_to_front(is_orca)
+}
+
+pub fn bring_t3_to_front() -> bool {
+    bring_to_front(is_t3)
+}
+
+pub fn open_link(link: &str) {
+    unsafe {
+        ShellExecuteW(None, w!("open"), &HSTRING::from(link), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognises_t3_channels() {
+        assert!(is_t3("t3 code.exe"));
+        assert!(is_t3("t3 code (beta).exe"));
+        assert!(!is_t3("orca.exe"));
+        assert!(is_orca("orca.exe"));
+    }
 }

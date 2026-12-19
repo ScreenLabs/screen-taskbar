@@ -2,7 +2,12 @@ export type ChipState = "waiting" | "working" | "done";
 
 export type AgentKind = "chat" | "terminal";
 
+export type Source = "orca" | "t3";
+
+export const sourceNames: Record<Source, string> = { orca: "Orca", t3: "T3" };
+
 export interface Chip {
+  source: Source;
   id: string;
   title: string;
   state: ChipState;
@@ -12,6 +17,7 @@ export interface Chip {
   workspace: string;
   lastMessage: string;
   canReply: boolean;
+  failed: boolean;
 }
 
 export interface ScreenStatus {
@@ -138,6 +144,7 @@ export function panelSections(chips: Chip[]): PanelSection[] {
 
 export function rowTime(chip: Chip, nowMs: number): string {
   const label = ago(nowMs, chip.updatedAtMs);
+  if (chip.failed) return label === "agora" ? "falhou agora" : `falhou há ${label}`;
   return chip.state === "waiting" && label !== "agora" ? `esperando há ${label}` : label;
 }
 
@@ -167,21 +174,22 @@ function shown(el: Element): boolean {
 
 export interface Show {
   orca: boolean;
+  t3: boolean;
   screen: boolean;
   system: boolean;
   media: boolean;
 }
 
-const showGroups: [keyof Show, string[]][] = [
-  ["orca", ["#orca"]],
-  ["screen", ["#screen"]],
-  ["system", ["#cpu-meter", "#ram-meter"]],
-  ["media", ["#media"]],
+const showGroups: [(keyof Show)[], string[]][] = [
+  [["orca", "t3"], ["#orca"]],
+  [["screen"], ["#screen"]],
+  [["system"], ["#cpu-meter", "#ram-meter"]],
+  [["media"], ["#media"]],
 ];
 
 export function applyShow(root: HTMLElement, show: Show) {
-  for (const [key, selectors] of showGroups)
-    for (const selector of selectors) root.querySelector(selector)?.toggleAttribute("data-off", !show[key]);
+  for (const [keys, selectors] of showGroups)
+    for (const selector of selectors) root.querySelector(selector)?.toggleAttribute("data-off", !keys.some((key) => show[key]));
 }
 
 function updateLeads(orca: HTMLElement) {

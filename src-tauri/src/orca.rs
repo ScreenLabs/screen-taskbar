@@ -1,63 +1,5 @@
-use serde::Serialize;
-use std::collections::HashMap;
+use crate::agents::{Agent, AgentKind, ChipState, Source};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ChipState {
-    Waiting,
-    Working,
-    Done,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum AgentKind {
-    Chat,
-    Terminal,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct Agent {
-    pub id: String,
-    pub title: String,
-    pub state: ChipState,
-    pub updated_at_ms: i64,
-    pub kind: AgentKind,
-    pub blocked: bool,
-    pub repo: String,
-    pub workspace: String,
-    pub last_message: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Chip {
-    pub id: String,
-    pub title: String,
-    pub state: ChipState,
-    pub updated_at_ms: i64,
-    pub kind: AgentKind,
-    pub repo: String,
-    pub workspace: String,
-    pub last_message: String,
-    pub can_reply: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NoticeKind {
-    Waiting,
-    Done,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct Notice {
-    pub kind: NoticeKind,
-    pub title: String,
-    pub body: String,
-}
-
-const NO_TITLE: &str = "Sem título";
-const NOTICE_BODY_CHARS: usize = 120;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const FETCH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
@@ -83,6 +25,7 @@ pub fn parse_agents(json: &str) -> Vec<Agent> {
             let text = |key: &str| agent.get(key).and_then(|v| v.as_str()).unwrap_or_default().to_string();
             let raw_state = agent.get("state")?.as_str()?;
             Some(Agent {
+                source: Source::Orca,
                 id: agent.get("orcaSessionId")?.as_str()?.to_string(),
                 title: text("title"),
                 state: map_state(raw_state)?,
@@ -92,84 +35,8 @@ pub fn parse_agents(json: &str) -> Vec<Agent> {
                 repo: text("repo"),
                 workspace: text("workspace"),
                 last_message: text("lastAssistantMessage"),
+                failed: false,
             })
-        })
-        .collect()
-}
-
-fn rank(state: ChipState) -> u8 {
-    match state {
-        ChipState::Waiting => 0,
-        ChipState::Working => 1,
-        ChipState::Done => 2,
-    }
-}
-
-pub fn visible_chips(
-    agents: &[Agent],
-    now_ms: i64,
-    seen: &HashMap<String, i64>,
-    done_window_ms: i64,
-) -> Vec<Chip> {
-    let mut chips: Vec<Chip> = agents
-        .iter()
-        .filter(|agent| {
-            agent.state != ChipState::Done
-                || (now_ms - agent.updated_at_ms <= done_window_ms
-                    && seen.get(&agent.id).is_none_or(|&at| at < agent.updated_at_ms))
-        })
-        .map(|agent| Chip {
-            id: agent.id.clone(),
-            title: display_title(&agent.title),
-            state: agent.state,
-            updated_at_ms: agent.updated_at_ms,
-            kind: agent.kind,
-            repo: agent.repo.clone(),
-            workspace: agent.workspace.clone(),
-            last_message: agent.last_message.clone(),
-            can_reply: agent.kind == AgentKind::Chat && agent.state == ChipState::Waiting && !agent.blocked,
-        })
-        .collect();
-    chips.sort_by(|a, b| rank(a.state).cmp(&rank(b.state)).then(b.updated_at_ms.cmp(&a.updated_at_ms)));
-    chips
-}
-
-fn display_title(title: &str) -> String {
-    let title = title.trim();
-    if title.is_empty() { NO_TITLE.into() } else { title.into() }
-}
-
-pub fn notice_body(message: &str) -> String {
-    let message = message.trim();
-    if message.chars().count() <= NOTICE_BODY_CHARS {
-        return message.to_string();
-    }
-    let cut: String = message.chars().take(NOTICE_BODY_CHARS).collect();
-    format!("{cut}…")
-}
-
-pub fn transitions(previous: Option<&[Agent]>, next: &[Agent]) -> Vec<Notice> {
-    let Some(previous) = previous else {
-        return Vec::new();
-    };
-    next.iter()
-        .filter_map(|agent| {
-            let before = previous.iter().find(|p| p.id == agent.id).map(|p| p.state);
-            let title = display_title(&agent.title);
-            match (before, agent.state) {
-                (Some(ChipState::Waiting), ChipState::Waiting) => None,
-                (_, ChipState::Waiting) => Some(Notice {
-                    kind: NoticeKind::Waiting,
-                    title: format!("{title} precisa de você"),
-                    body: notice_body(&agent.last_message),
-                }),
-                (Some(state), ChipState::Done) if state != ChipState::Done => Some(Notice {
-                    kind: NoticeKind::Done,
-                    title: format!("{title} terminou"),
-                    body: String::new(),
-                }),
-                _ => None,
-            }
         })
         .collect()
 }
@@ -186,13 +53,6 @@ static CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0
 pub fn temp_path(tag: &str) -> std::path::PathBuf {
     let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     std::env::temp_dir().join(format!("screen-taskbar-{tag}-{}-{call}.json", std::process::id()))
-}
-
-pub fn next_previous(previous: Option<Vec<Agent>>, agents: Vec<Agent>) -> Option<Vec<Agent>> {
-    match previous {
-        Some(previous) if agents.is_empty() && !previous.is_empty() => Some(previous),
-        _ => Some(agents),
-    }
 }
 
 async fn run_cli(cli: &str, args: &[String], tag: &str) -> anyhow::Result<(std::process::ExitStatus, String)> {
@@ -250,6 +110,8 @@ pub async fn send_reply(cli: &str, id: &str, text: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agents::*;
+    use std::collections::HashMap;
 
     const NOW: i64 = 1_797_600_000_000;
     const WINDOW: i64 = 30 * 60_000;
@@ -273,6 +135,7 @@ mod tests {
 
     fn agent(id: &str, title: &str, state: ChipState, updated_at_ms: i64) -> Agent {
         Agent {
+            source: Source::Orca,
             id: id.into(),
             title: title.into(),
             state,
@@ -282,6 +145,7 @@ mod tests {
             repo: String::new(),
             workspace: String::new(),
             last_message: String::new(),
+            failed: false,
         }
     }
 

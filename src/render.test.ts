@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { Chip, ChipState, OVERDUE_MS, ago, formatClock, formatMemory, indicator, panelSections, rowTime, truncate } from "./render";
+import { Chip, ChipState, Show, applyShow, OVERDUE_MS, ago, formatClock, formatMemory, indicator, panelSections, rowTime, truncate } from "./render";
 
 function chip(state: ChipState, updatedAtMs: number, id = `${state}-${updatedAtMs}`): Chip {
   return {
+    source: "t3",
     id,
     title: id,
     state,
@@ -12,6 +13,7 @@ function chip(state: ChipState, updatedAtMs: number, id = `${state}-${updatedAtM
     workspace: "",
     lastMessage: "",
     canReply: false,
+    failed: false,
   };
 }
 
@@ -71,6 +73,28 @@ describe("rowTime", () => {
     expect(rowTime(chip("waiting", NOW - 30_000), NOW)).toBe("agora");
     expect(rowTime(chip("waiting", NOW - 12 * 60_000), NOW)).toBe("esperando há 12 min");
     expect(rowTime(chip("working", NOW - 2 * 60_000), NOW)).toBe("2 min");
+  });
+
+  it("marks failed threads", () => {
+    expect(rowTime({ ...chip("done", NOW), failed: true }, NOW)).toBe("falhou agora");
+    expect(rowTime({ ...chip("done", NOW - 5 * 60_000), failed: true }, NOW)).toBe("falhou há 5 min");
+  });
+});
+
+describe("applyShow", () => {
+  function orcaOff(show: Partial<Show>): boolean | undefined {
+    const off = new Map<string, boolean>();
+    const root = {
+      querySelector: (selector: string) => ({ toggleAttribute: (_: string, on: boolean) => off.set(selector, on) }),
+    } as unknown as HTMLElement;
+    applyShow(root, { orca: false, t3: false, screen: true, system: true, media: true, ...show });
+    return off.get("#orca");
+  }
+
+  it("keeps the counter while either source is on", () => {
+    expect(orcaOff({ t3: true })).toBe(false);
+    expect(orcaOff({ orca: true })).toBe(false);
+    expect(orcaOff({})).toBe(true);
   });
 });
 

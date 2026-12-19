@@ -7,6 +7,7 @@ pub struct Config {
     pub screen_host: String,
     pub screen_poll_secs: u64,
     pub orca_poll_secs: u64,
+    pub t3_poll_secs: u64,
     pub system_poll_secs: u64,
     pub done_window_mins: u64,
     pub orca_cli: Option<String>,
@@ -19,6 +20,7 @@ pub struct Config {
 #[serde(default)]
 pub struct Show {
     pub orca: bool,
+    pub t3: bool,
     pub screen: bool,
     pub system: bool,
     pub media: bool,
@@ -26,7 +28,7 @@ pub struct Show {
 
 impl Default for Show {
     fn default() -> Self {
-        Self { orca: true, screen: true, system: true, media: true }
+        Self { orca: true, t3: true, screen: true, system: true, media: true }
     }
 }
 
@@ -36,6 +38,7 @@ impl Default for Config {
             screen_host: "redescreen.com".into(),
             screen_poll_secs: 30,
             orca_poll_secs: 3,
+            t3_poll_secs: 3,
             system_poll_secs: 1,
             done_window_mins: 30,
             orca_cli: None,
@@ -94,6 +97,7 @@ mod tests {
         assert_eq!(config.screen_host, "redescreen.com");
         assert_eq!(config.screen_poll_secs, 30);
         assert_eq!(config.orca_poll_secs, 3);
+        assert_eq!(config.t3_poll_secs, 3);
         assert_eq!(config.system_poll_secs, 1);
         assert_eq!(config.done_window_mins, 30);
         assert_eq!(config.orca_cli, None);
@@ -121,7 +125,7 @@ mod tests {
     #[test]
     fn defaults_show_everything() {
         let config = Config::default();
-        assert_eq!(config.show, Show { orca: true, screen: true, system: true, media: true });
+        assert_eq!(config.show, Show { orca: true, t3: true, screen: true, system: true, media: true });
         assert!(config.notifications);
         assert!(config.autostart);
     }
@@ -131,7 +135,7 @@ mod tests {
         let path = temp_file("config.toml");
         fs::write(&path, "[show]\nmedia = false\n").unwrap();
         let config = load(&path);
-        assert_eq!(config.show, Show { orca: true, screen: true, system: true, media: false });
+        assert_eq!(config.show, Show { orca: true, t3: true, screen: true, system: true, media: false });
         assert!(config.notifications);
     }
 

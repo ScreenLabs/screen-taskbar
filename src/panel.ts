@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Chip, MediaDetails, OVERDUE_MS, ProcRow, TopProcesses, formatClock, formatMemory, panelSections, rowTime } from "./render";
+import { Chip, MediaDetails, OVERDUE_MS, ProcRow, TopProcesses, formatClock, formatMemory, panelSections, rowTime, sourceNames } from "./render";
 
 type PanelKind = "orca" | "system" | "media";
 type ReplyMode = "reply" | "hint" | "none";
@@ -12,6 +12,8 @@ interface Row {
   title: HTMLElement;
   time: HTMLElement;
   meta: HTMLElement;
+  tag: HTMLElement;
+  place: HTMLElement;
   msg: HTMLElement;
   box: HTMLElement;
   mode: ReplyMode | null;
@@ -71,13 +73,15 @@ function closePanel() {
   invoke("hide_panel");
 }
 
-function createRow(id: string): Row {
+function createRow(chip: Chip): Row {
   const row: Row = {
     el: el("div", "row"),
     dot: el("span", "dot"),
     title: el("span", "title"),
     time: el("span", "time"),
     meta: el("div", "meta"),
+    tag: el("span", "tag"),
+    place: el("span"),
     msg: el("div", "msg"),
     box: el("div", "reply-box"),
     mode: null,
@@ -87,14 +91,16 @@ function createRow(id: string): Row {
   const body = el("div", "body");
   const head = el("div", "head");
   head.append(row.title, row.time);
+  row.tag.textContent = sourceNames[chip.source];
+  row.meta.append(row.tag, row.place);
   body.append(head, row.meta, row.msg, row.box);
   row.el.append(row.dot, body);
   row.el.addEventListener("click", (event) => {
     if ((event.target as HTMLElement).closest(".reply-box")) return;
-    invoke("open_orca");
+    invoke("open_chat", { source: chip.source, id: chip.id });
     closePanel();
   });
-  rows.set(id, row);
+  rows.set(chip.id, row);
   return row;
 }
 
@@ -111,7 +117,7 @@ function buildReply(row: Row, chip: Chip, mode: ReplyMode) {
   row.box.hidden = mode === "none";
   if (mode === "hint") {
     const hint = el("div", "hint");
-    hint.textContent = "Responda no Orca";
+    hint.textContent = `Responda no ${sourceNames[chip.source]}`;
     row.box.append(hint);
     row.box.classList.remove("reply-box");
     return;
@@ -126,17 +132,17 @@ function buildReply(row: Row, chip: Chip, mode: ReplyMode) {
   input.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || input.disabled) return;
     event.preventDefault();
-    send(chip.id, input, status);
+    send(chip, input, status);
   });
   row.box.append(input, status);
   row.input = input;
   row.status = status;
 }
 
-function send(id: string, input: HTMLInputElement, status: HTMLElement) {
+function send(chip: Chip, input: HTMLInputElement, status: HTMLElement) {
   input.disabled = true;
   status.hidden = true;
-  invoke("reply", { id, text: input.value })
+  invoke("reply", { source: chip.source, id: chip.id, text: input.value })
     .then(() => {
       input.value = "";
       showStatus(status, "Enviado", "ok");
@@ -157,12 +163,11 @@ function showStatus(status: HTMLElement, text: string, tone: "ok" | "err") {
 
 function updateRow(row: Row, chip: Chip, nowMs: number) {
   const overdue = chip.state === "waiting" && nowMs - chip.updatedAtMs >= OVERDUE_MS;
-  row.dot.className = `dot ${chip.state}${overdue ? " overdue" : ""}`;
+  row.dot.className = `dot ${chip.state}${overdue || chip.failed ? " overdue" : ""}`;
   setText(row.title, chip.title);
   setText(row.time, rowTime(chip, nowMs));
-  row.time.classList.toggle("overdue", overdue);
-  setText(row.meta, [chip.repo, chip.workspace].filter(Boolean).join(" · "));
-  row.meta.hidden = !chip.repo && !chip.workspace;
+  row.time.classList.toggle("overdue", overdue || chip.failed);
+  setText(row.place, [chip.repo, chip.workspace].filter(Boolean).join(" · "));
   setText(row.msg, chip.lastMessage);
   row.msg.hidden = !chip.lastMessage;
   const mode = replyMode(chip);
@@ -174,7 +179,7 @@ function renderOrca() {
   const sections = panelSections(chips);
   const ids = new Set(chips.map((c) => c.id));
   for (const id of Array.from(rows.keys())) if (!ids.has(id)) rows.delete(id);
-  for (const chip of chips) updateRow(rows.get(chip.id) ?? createRow(chip.id), chip, nowMs);
+  for (const chip of chips) updateRow(rows.get(chip.id) ?? createRow(chip), chip, nowMs);
   const next = sections.map((s) => `${s.title}:${s.chips.map((c) => c.id).join(",")}`).join("|");
   if (next !== structure) {
     structure = next;
