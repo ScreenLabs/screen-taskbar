@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.2
 
 - Dá pra mostrar a **RAM em porcentagem** (42%) em vez de GB: Configurações › CPU e RAM › RAM em porcentagem.
 
