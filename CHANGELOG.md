@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1
+
+- A barra não some mais de vez quando o Windows esconde a barra de tarefas por um instante (jogo em tela cheia, por exemplo). Ela volta sozinha.
+
 ## 0.7.0
 
 - Avisos de chat aparecem **na própria barra**, no lugar do contador, sem esconder nada. Quando a live ou a gravação começa, o OBS pisca. Ele agora é um dos últimos a sumir quando falta espaço.
