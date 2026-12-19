@@ -95,9 +95,16 @@ tray = true
 [parts]
 "screen.word" = false
 "orca.working.word" = false
+
+[chat_colors]
+waiting = "padrao"
+working = "azul"
+done = "verde"
 ```
 
 `monitors` aceita `"all"` ou `"primary"`. `accent` aceita `padrao` (o visual original), `azul`, `verde`, `roxo`, `rosa`, `laranja`, `vermelho`, `ciano`, `amarelo` ou uma cor `"#rrggbb"`. `language` aceita `"auto"` (o idioma de exibição do Windows: português se ele estiver em português, inglês nos outros casos), `"pt"` ou `"en"`. Em `order`, nomes desconhecidos são ignorados e os que faltam entram no fim.
+
+`[chat_colors]` pinta cada contador dos chats com `padrao` (a cor de hoje: laranja no esperando, a cor da barra nos outros), um dos nomes de `accent` ou `"#rrggbb"`.
 
 `[parts]` guarda só o que foi mudado em relação ao padrão. Peças: `orca.waiting`, `orca.working`, `orca.done` (e `.word` de cada uma, a palavra depois do número), `screen.icon`, `screen.word`, `cpu`, `cpu.word`, `cpu.icon`, `ram`, `ram.word`, `ram.icon`, `gpu.word`, `gpu.icon`, `net.arrows`, `net.down`, `net.up`, `net.unit`, `media.note`, `media.title`, `media.buttons`, `obs.label`, `obs.time`, `tray.count`. Os ícones de CPU, RAM e GPU começam desligados, o resto ligado. O antigo `compact = true` vira as peças equivalentes na primeira vez que o app abre.
 

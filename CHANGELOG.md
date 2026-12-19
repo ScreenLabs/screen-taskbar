@@ -4,6 +4,7 @@
 
 - Dá pra escolher **cada pedacinho** da barra. Em Configurações, clique num item e acenda ou apague o que quiser: tirar a palavra "online" e deixar só o número, deixar só o número do "rodando", esconder só a RAM, as setinhas da rede, o nome da música...
 - Ligar e desligar um item agora fica em "Mostrar na barra", embaixo do item escolhido.
+- Dá pra escolher a **cor** do "esperando você", do "rodando" e do "terminou": clique em Chats nas Configurações. O padrão continua igual.
 - O modo compacto saiu. Quem usava continua com a barra igual.
 
 ## 0.7.2
