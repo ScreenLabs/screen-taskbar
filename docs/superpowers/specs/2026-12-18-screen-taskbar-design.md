@@ -233,6 +233,11 @@ The owner has two monitors and the bar only shows on the primary one: "tem que a
 - Hardware interfaces only, that are up (Windows flags them as hardware; virtual adapters like WSL, Hyper-V and VPN don't count). Every such interface is summed, so wired plus Wi-Fi adds up (builder's call). Rate = byte delta / elapsed time, every system tick.
 - Bar: `↓ 2,4 MB/s ↑ 120 KB/s`. PT-BR decimal comma; under 10 one decimal, from 10 whole numbers; KB/s under 1 MB/s, `0 KB/s` when idle. Fixed width per number so it does not jitter. Clicking it opens the System panel.
 
+### T3 Code in v3 (owner, 2026-12-18)
+
+- The owner asked to ship PR #1 (T3 Code threads next to Orca chats) in the same release. Its right-click switches for Orca and T3 move into the settings panel like the rest: the bar list row "Chats (Orca e T3)" hides or shows both, and a **Chats** section has one switch each, **Orca** and **T3 Code**.
+- Notices from both sources follow the **Avisos** switches; a failed T3 thread counts as "Quando termina". With both sources off, the Avisos switches are dimmed with "Ligue o Orca ou o T3 pra receber avisos".
+
 ### v3 non-goals
 
 - GPU temperature and per-process GPU or network usage.

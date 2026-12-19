@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Chip, MediaDetails, OVERDUE_MS, ProcRow, Show, TopProcesses, Widget, formatClock, formatMemory, moveItem, panelSections, rowTime, widgetLabels } from "./render";
+import { Chip, MediaDetails, OVERDUE_MS, ProcRow, Show, TopProcesses, Widget, formatClock, formatMemory, moveItem, panelSections, rowTime, sourceNames, widgetLabels } from "./render";
 
 type PanelKind = "orca" | "system" | "media" | "settings";
 
@@ -25,6 +25,8 @@ interface Row {
   title: HTMLElement;
   time: HTMLElement;
   meta: HTMLElement;
+  tag: HTMLElement;
+  place: HTMLElement;
   msg: HTMLElement;
   box: HTMLElement;
   mode: ReplyMode | null;
@@ -87,13 +89,15 @@ function closePanel() {
   invoke("hide_panel");
 }
 
-function createRow(id: string): Row {
+function createRow(chip: Chip): Row {
   const row: Row = {
     el: el("div", "row"),
     dot: el("span", "dot"),
     title: el("span", "title"),
     time: el("span", "time"),
     meta: el("div", "meta"),
+    tag: el("span", "tag"),
+    place: el("span"),
     msg: el("div", "msg"),
     box: el("div", "reply-box"),
     mode: null,
@@ -103,14 +107,16 @@ function createRow(id: string): Row {
   const body = el("div", "body");
   const head = el("div", "head");
   head.append(row.title, row.time);
+  row.tag.textContent = sourceNames[chip.source];
+  row.meta.append(row.tag, row.place);
   body.append(head, row.meta, row.msg, row.box);
   row.el.append(row.dot, body);
   row.el.addEventListener("click", (event) => {
     if ((event.target as HTMLElement).closest(".reply-box")) return;
-    invoke("open_orca");
+    invoke("open_chat", { source: chip.source, id: chip.id });
     closePanel();
   });
-  rows.set(id, row);
+  rows.set(chip.id, row);
   return row;
 }
 
@@ -127,7 +133,7 @@ function buildReply(row: Row, chip: Chip, mode: ReplyMode) {
   row.box.hidden = mode === "none";
   if (mode === "hint") {
     const hint = el("div", "hint");
-    hint.textContent = "Responda no Orca";
+    hint.textContent = `Responda no ${sourceNames[chip.source]}`;
     row.box.append(hint);
     row.box.classList.remove("reply-box");
     return;
@@ -142,17 +148,17 @@ function buildReply(row: Row, chip: Chip, mode: ReplyMode) {
   input.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || input.disabled) return;
     event.preventDefault();
-    send(chip.id, input, status);
+    send(chip, input, status);
   });
   row.box.append(input, status);
   row.input = input;
   row.status = status;
 }
 
-function send(id: string, input: HTMLInputElement, status: HTMLElement) {
+function send(chip: Chip, input: HTMLInputElement, status: HTMLElement) {
   input.disabled = true;
   status.hidden = true;
-  invoke("reply", { id, text: input.value })
+  invoke("reply", { source: chip.source, id: chip.id, text: input.value })
     .then(() => {
       input.value = "";
       showStatus(status, "Enviado", "ok");
@@ -173,12 +179,11 @@ function showStatus(status: HTMLElement, text: string, tone: "ok" | "err") {
 
 function updateRow(row: Row, chip: Chip, nowMs: number) {
   const overdue = chip.state === "waiting" && nowMs - chip.updatedAtMs >= OVERDUE_MS;
-  row.dot.className = `dot ${chip.state}${overdue ? " overdue" : ""}`;
+  row.dot.className = `dot ${chip.state}${overdue || chip.failed ? " overdue" : ""}`;
   setText(row.title, chip.title);
   setText(row.time, rowTime(chip, nowMs));
-  row.time.classList.toggle("overdue", overdue);
-  setText(row.meta, [chip.repo, chip.workspace].filter(Boolean).join(" · "));
-  row.meta.hidden = !chip.repo && !chip.workspace;
+  row.time.classList.toggle("overdue", overdue || chip.failed);
+  setText(row.place, [chip.repo, chip.workspace].filter(Boolean).join(" · "));
   setText(row.msg, chip.lastMessage);
   row.msg.hidden = !chip.lastMessage;
   const mode = replyMode(chip);
@@ -190,7 +195,7 @@ function renderOrca() {
   const sections = panelSections(chips);
   const ids = new Set(chips.map((c) => c.id));
   for (const id of Array.from(rows.keys())) if (!ids.has(id)) rows.delete(id);
-  for (const chip of chips) updateRow(rows.get(chip.id) ?? createRow(chip.id), chip, nowMs);
+  for (const chip of chips) updateRow(rows.get(chip.id) ?? createRow(chip), chip, nowMs);
   const next = sections.map((s) => `${s.title}:${s.chips.map((c) => c.id).join(",")}`).join("|");
   if (next !== structure) {
     structure = next;
@@ -329,7 +334,10 @@ function widgetRows(current: Config): HTMLElement {
     handle.textContent = "⋮⋮";
     const name = el("span", "setting-name");
     name.textContent = widgetLabels[widget];
-    const toggle = switchButton(current.show[widget], false, (next) => save({ ...current, show: { ...current.show, [widget]: next } }));
+    const on = widget === "orca" ? current.show.orca || current.show.t3 : current.show[widget];
+    const toggle = switchButton(on, false, (next) =>
+      save({ ...current, show: widget === "orca" ? { ...current.show, orca: next, t3: next } : { ...current.show, [widget]: next } }),
+    );
     row.append(handle, name, toggle);
     handle.addEventListener("pointerdown", (event) => startDrag(event, list, row, current));
     list.append(row);
@@ -391,7 +399,7 @@ function renderSettings() {
     return;
   }
   const current = config;
-  const noOrca = !current.show.orca;
+  const noOrca = !current.show.orca && !current.show.t3;
   const notices: HTMLElement[] = [
     settingRow("Quando precisa de você", current.notify_waiting, (next) => save({ ...current, notify_waiting: next }), noOrca),
     settingRow("Quando termina", current.notify_done, (next) => save({ ...current, notify_done: next }), noOrca),
@@ -399,7 +407,7 @@ function renderSettings() {
   ];
   if (noOrca) {
     const hint = el("div", "hint setting-hint");
-    hint.textContent = "Ligue o Orca na barra pra receber avisos";
+    hint.textContent = "Ligue o Orca ou o T3 pra receber avisos";
     notices.push(hint);
   }
   const versionLine = el("div", "hint setting-hint");
@@ -410,6 +418,9 @@ function renderSettings() {
     title,
     heading("Barra"),
     widgetRows(current),
+    heading("Chats"),
+    settingRow("Orca", current.show.orca, (next) => save({ ...current, show: { ...current.show, orca: next } })),
+    settingRow("T3 Code", current.show.t3, (next) => save({ ...current, show: { ...current.show, t3: next } })),
     heading("Monitores"),
     monitorChoice(current),
     heading("Aparência"),

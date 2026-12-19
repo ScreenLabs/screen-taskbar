@@ -113,6 +113,14 @@ h4:not(:first-child) {
   white-space: nowrap;
 }
 
+.tag {
+  margin-right: 6px;
+  padding: 0 4px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: 10px;
+}
+
 .msg {
   display: -webkit-box;
   margin-top: 3px;

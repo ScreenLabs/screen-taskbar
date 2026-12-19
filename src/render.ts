@@ -2,7 +2,12 @@ export type ChipState = "waiting" | "working" | "done";
 
 export type AgentKind = "chat" | "terminal";
 
+export type Source = "orca" | "t3";
+
+export const sourceNames: Record<Source, string> = { orca: "Orca", t3: "T3" };
+
 export interface Chip {
+  source: Source;
   id: string;
   title: string;
   state: ChipState;
@@ -12,6 +17,7 @@ export interface Chip {
   workspace: string;
   lastMessage: string;
   canReply: boolean;
+  failed: boolean;
 }
 
 export interface ScreenStatus {
@@ -156,6 +162,7 @@ export function panelSections(chips: Chip[]): PanelSection[] {
 
 export function rowTime(chip: Chip, nowMs: number): string {
   const label = ago(nowMs, chip.updatedAtMs);
+  if (chip.failed) return label === "agora" ? "falhou agora" : `falhou há ${label}`;
   return chip.state === "waiting" && label !== "agora" ? `esperando há ${label}` : label;
 }
 
@@ -199,6 +206,7 @@ export type Widget = "orca" | "screen" | "system" | "gpu" | "network" | "media";
 
 export interface Show {
   orca: boolean;
+  t3: boolean;
   screen: boolean;
   system: boolean;
   gpu: boolean;
@@ -207,7 +215,7 @@ export interface Show {
 }
 
 export const widgetLabels: Record<Widget, string> = {
-  orca: "Orca",
+  orca: "Chats (Orca e T3)",
   screen: "Screen",
   system: "CPU e RAM",
   gpu: "GPU",
@@ -237,8 +245,8 @@ const widgetElements: Record<Widget, string[]> = {
   media: ["media"],
 };
 
-const showGroups: [keyof Show, string[]][] = (Object.keys(widgetElements) as Widget[]).map((widget) => [
-  widget,
+const showGroups: [(keyof Show)[], string[]][] = (Object.keys(widgetElements) as Widget[]).map((widget) => [
+  widget === "orca" ? ["orca", "t3"] : [widget],
   widgetElements[widget].map((id) => `#${id}`),
 ]);
 
@@ -267,8 +275,8 @@ export function applySettings(root: HTMLElement, settings: BarSettings) {
 }
 
 export function applyShow(root: HTMLElement, show: Show) {
-  for (const [key, selectors] of showGroups)
-    for (const selector of selectors) root.querySelector(selector)?.toggleAttribute("data-off", !show[key]);
+  for (const [keys, selectors] of showGroups)
+    for (const selector of selectors) root.querySelector(selector)?.toggleAttribute("data-off", !keys.some((key) => show[key]));
 }
 
 function updateLeads(orca: HTMLElement) {

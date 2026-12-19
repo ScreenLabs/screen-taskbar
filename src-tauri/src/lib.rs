@@ -1,3 +1,4 @@
+mod agents;
 mod config;
 mod focus;
 mod gpu;
@@ -8,10 +9,11 @@ mod orca;
 mod panel;
 mod placement;
 mod system;
+mod t3;
 
+use agents::{Agent, Chip, ChipState, Notice, Source};
 use config::{Config, Show, Widget};
 use mcping::ScreenStatus;
-use orca::{Chip, ChipState};
 use panel::PanelKind;
 use serde::Serialize;
 use std::collections::HashMap;
@@ -51,7 +53,7 @@ fn bar_settings(config: &Config) -> BarSettings {
 struct State {
     snapshot: Mutex<Snapshot>,
     seen: Mutex<HashMap<String, i64>>,
-    agents: Mutex<Vec<orca::Agent>>,
+    agents: Mutex<HashMap<Source, Vec<Agent>>>,
     panel: Mutex<panel::PanelRuntime>,
     settings: Mutex<Config>,
     art: Mutex<media::ArtCache>,
@@ -66,12 +68,22 @@ fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or_default()
 }
 
+fn source_shown(show: Show, source: Source) -> bool {
+    match source {
+        Source::Orca => show.orca,
+        Source::T3 => show.t3,
+    }
+}
+
 fn refresh_chips(app: &AppHandle, config: &Config) {
     let state = app.state::<State>();
+    let show = settings(app).show;
     let chips = {
-        let agents = state.agents.lock().unwrap();
+        let lists = state.agents.lock().unwrap();
+        let agents: Vec<Agent> =
+            lists.iter().filter(|(source, _)| source_shown(show, **source)).flat_map(|(_, agents)| agents.iter().cloned()).collect();
         let seen = state.seen.lock().unwrap();
-        orca::visible_chips(&agents, now_ms(), &seen, config.done_window_mins as i64 * 60_000)
+        agents::visible_chips(&agents, now_ms(), &seen, config.done_window_mins as i64 * 60_000)
     };
     let mut snapshot = state.snapshot.lock().unwrap();
     if snapshot.chips != chips {
@@ -245,6 +257,7 @@ fn set_settings(app: AppHandle, config: Config) -> Config {
         apply_autostart(&app, config.autostart);
     }
     publish_settings(&app, &config);
+    refresh_chips(&app, &config);
     config
 }
 
@@ -364,7 +377,21 @@ fn panel_height(app: AppHandle, height: f64) {
 }
 
 #[tauri::command]
-fn open_orca(config: tauri::State<Config>) {
+fn open_chat(source: Source, id: String, config: tauri::State<Config>) {
+    match source {
+        Source::Orca => open_orca(&config),
+        Source::T3 => open_t3(&id),
+    }
+}
+
+fn open_t3(id: &str) {
+    focus::bring_t3_to_front();
+    if let Some(link) = t3::link(id) {
+        focus::open_link(&link);
+    }
+}
+
+fn open_orca(config: &Config) {
     if !focus::bring_orca_to_front() {
         let cli = orca::resolve_cli(config.orca_cli.as_deref());
         let mut command = std::process::Command::new(cli);
@@ -379,16 +406,18 @@ fn open_orca(config: tauri::State<Config>) {
 }
 
 #[tauri::command]
-async fn reply(id: String, text: String, config: tauri::State<'_, Config>) -> Result<(), String> {
+async fn reply(source: Source, id: String, text: String, config: tauri::State<'_, Config>) -> Result<(), String> {
     let text = text.trim();
     if text.is_empty() {
         return Err("Escreva uma resposta".into());
     }
-    let cli = orca::resolve_cli(config.orca_cli.as_deref());
-    orca::send_reply(&cli, &id, text).await
+    match source {
+        Source::Orca => orca::send_reply(&orca::resolve_cli(config.orca_cli.as_deref()), &id, text).await,
+        Source::T3 => t3::send_reply(&id, text).await,
+    }
 }
 
-fn notify(app: &AppHandle, notices: Vec<orca::Notice>, sound: bool) {
+fn notify(app: &AppHandle, notices: Vec<Notice>, sound: bool) {
     for notice in notices {
         let mut builder = app.notification().builder().title(notice.title);
         if sound {
@@ -399,6 +428,45 @@ fn notify(app: &AppHandle, notices: Vec<orca::Notice>, sound: bool) {
         }
         let _ = builder.show();
     }
+}
+
+const T3_FAILURES_TO_CLEAR: u32 = 3;
+const T3_LOOKBACK_SLACK_MS: i64 = 10 * 60_000;
+
+fn start_t3_poller(app: &AppHandle, config: Config) {
+    let handle = app.clone();
+    let interval = Duration::from_secs(config.t3_poll_secs.max(1));
+    let lookback_ms = config.done_window_mins as i64 * 60_000 + T3_LOOKBACK_SLACK_MS;
+    tauri::async_runtime::spawn(async move {
+        let mut previous: Option<Vec<Agent>> = None;
+        let mut failures = 0;
+        loop {
+            let current = settings(&handle);
+            if !current.show.t3 {
+                previous = None;
+                tokio::time::sleep(interval).await;
+                continue;
+            }
+            match t3::fetch(now_ms() - lookback_ms).await {
+                Ok(agents) => {
+                    failures = 0;
+                    let notices = agents::transitions(previous.as_deref(), &agents);
+                    notify(&handle, agents::wanted_notices(notices, current.notify_waiting, current.notify_done), current.notify_sound);
+                    previous = Some(agents.clone());
+                    handle.state::<State>().agents.lock().unwrap().insert(Source::T3, agents);
+                }
+                Err(_) => {
+                    failures += 1;
+                    if failures == T3_FAILURES_TO_CLEAR {
+                        previous = None;
+                        handle.state::<State>().agents.lock().unwrap().remove(&Source::T3);
+                    }
+                }
+            }
+            refresh_chips(&handle, &config);
+            tokio::time::sleep(interval).await;
+        }
+    });
 }
 
 fn start_pollers(app: &AppHandle, config: Config) {
@@ -467,7 +535,7 @@ fn start_pollers(app: &AppHandle, config: Config) {
     let cli = orca::resolve_cli(config.orca_cli.as_deref());
     let interval = Duration::from_secs(config.orca_poll_secs.max(1));
     tauri::async_runtime::spawn(async move {
-        let mut previous: Option<Vec<orca::Agent>> = None;
+        let mut previous: Option<Vec<Agent>> = None;
         loop {
             let current = settings(&handle);
             if !current.show.orca {
@@ -477,10 +545,10 @@ fn start_pollers(app: &AppHandle, config: Config) {
             }
             if let Ok(json) = orca::fetch_agents_json(&cli).await {
                 let agents = orca::parse_agents(&json);
-                let notices = orca::transitions(previous.as_deref(), &agents);
-                notify(&handle, orca::wanted_notices(notices, current.notify_waiting, current.notify_done), current.notify_sound);
-                previous = orca::next_previous(previous.take(), agents.clone());
-                *handle.state::<State>().agents.lock().unwrap() = agents;
+                let notices = agents::transitions(previous.as_deref(), &agents);
+                notify(&handle, agents::wanted_notices(notices, current.notify_waiting, current.notify_done), current.notify_sound);
+                previous = agents::next_previous(previous.take(), agents.clone());
+                handle.state::<State>().agents.lock().unwrap().insert(Source::Orca, agents);
             }
             refresh_chips(&handle, &config);
             tokio::time::sleep(interval).await;
@@ -593,10 +661,11 @@ pub fn run() {
         })
         .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
         .manage(config.clone())
-        .invoke_handler(tauri::generate_handler![snapshot, open_orca, reply, toggle_panel, panel_height, hide_panel, media_control, show_menu, panel_kind, media_art, media_volume, get_settings, set_settings])
+        .invoke_handler(tauri::generate_handler![snapshot, open_chat, reply, toggle_panel, panel_height, hide_panel, media_control, show_menu, panel_kind, media_art, media_volume, get_settings, set_settings])
         .setup(move |app| {
             apply_autostart(app.handle(), config.autostart);
             start_pollers(app.handle(), config.clone());
+            start_t3_poller(app.handle(), config.clone());
             start_media(app.handle());
             start_updater(app.handle());
             start_placement(app.handle());

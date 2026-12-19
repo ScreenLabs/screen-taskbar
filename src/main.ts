@@ -18,6 +18,7 @@ const mediaEl = document.getElementById("media")!;
 function demoChips(): Chip[] {
   const states: Chip["state"][] = ["waiting", "waiting", "waiting", "working", "working", "working", "working", "working", "done", "done"];
   return states.map((state, i) => ({
+    source: i % 2 ? "t3" : "orca",
     id: `demo-${i}`,
     title: `Chat de exemplo ${i + 1}`,
     state,
@@ -27,6 +28,7 @@ function demoChips(): Chip[] {
     workspace: "main",
     lastMessage: "Mensagem de exemplo",
     canReply: state === "waiting",
+    failed: false,
   }));
 }
 
