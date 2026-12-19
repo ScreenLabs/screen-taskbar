@@ -266,7 +266,8 @@ fn show_menu(app: AppHandle, window: WebviewWindow, anchor_x: f64) -> Result<(),
     if let Ok(hwnd) = window.hwnd() {
         focus::focus_window(hwnd.0 as isize);
     }
-    window.popup_menu(&menu).map_err(|e| e.to_string())
+    // Ancorado no topo da barra o menu abre inteiro acima dela, e a barra (sempre no topo) não cobre os itens.
+    window.popup_menu_at(&menu, tauri::LogicalPosition::new(anchor_x, 0.0)).map_err(|e| e.to_string())
 }
 
 fn apply_autostart(app: &AppHandle, on: bool) {

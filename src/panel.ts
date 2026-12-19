@@ -418,11 +418,7 @@ function checkForUpdate(button: HTMLButtonElement, status: HTMLElement) {
 }
 
 function renderSettings() {
-  if (!config) {
-    settingsView.replaceChildren();
-    reportHeight();
-    return;
-  }
+  if (!config) return;
   const current = config;
   const noOrca = !current.show.orca && !current.show.t3;
   const notices: HTMLElement[] = [
