@@ -78,6 +78,7 @@ struct State {
     menu_anchor: Mutex<Option<(String, f64)>>,
     pending_update: Mutex<Option<(tauri_plugin_updater::Update, i64)>>,
     installing: std::sync::atomic::AtomicBool,
+    mic_gate: mic::MicGate,
 }
 
 fn settings(app: &AppHandle) -> Config {
@@ -246,6 +247,7 @@ fn publish_mic(app: &AppHandle, muted: Option<bool>) {
 #[tauri::command]
 async fn toggle_mic(app: AppHandle) -> Option<bool> {
     let muted = tauri::async_runtime::spawn_blocking(mic::toggle).await.ok().flatten();
+    app.state::<State>().mic_gate.bump();
     if muted.is_some() {
         publish_mic(&app, muted);
     }
@@ -264,22 +266,37 @@ fn start_obs(app: &AppHandle) {
     std::thread::spawn(move || {
         let mut client: Option<obs::ObsClient> = None;
         let mut last_try: Option<std::time::Instant> = None;
+        let mut issue = obs::ObsIssue::Unreachable;
         loop {
             let status = if !settings(&handle).show.obs || obs::running().is_none() {
                 client = None;
+                last_try = None;
                 None
             } else {
                 if client.is_none() && last_try.is_none_or(|at| at.elapsed() >= OBS_RETRY) {
                     last_try = Some(std::time::Instant::now());
-                    client = obs::ObsClient::connect(&obs::load_settings()).ok();
+                    let obs_settings = obs::load_settings();
+                    issue = if !obs_settings.enabled {
+                        obs::ObsIssue::ServerOff
+                    } else {
+                        match obs::ObsClient::connect(&obs_settings) {
+                            Ok(connected) => {
+                                client = Some(connected);
+                                obs::ObsIssue::Unreachable
+                            }
+                            Err(obs::ConnectError::WrongPassword) => obs::ObsIssue::WrongPassword,
+                            Err(obs::ConnectError::Unreachable) => obs::ObsIssue::Unreachable,
+                        }
+                    };
                 }
                 match client.as_mut().map(|c| c.status()) {
                     Some(Ok(status)) => Some(status),
                     Some(Err(_)) => {
                         client = None;
-                        Some(obs::ObsStatus::default())
+                        issue = obs::ObsIssue::Unreachable;
+                        Some(obs::ObsStatus::problem(issue))
                     }
-                    None => Some(obs::ObsStatus::default()),
+                    None => Some(obs::ObsStatus::problem(issue)),
                 }
             };
             let state = handle.state::<State>();
@@ -300,7 +317,11 @@ fn start_media(app: &AppHandle) {
         let mut last: Option<media::MediaInfo> = None;
         loop {
             let show = settings(&handle).show;
-            publish_mic(&handle, if show.mic { mic::muted() } else { None });
+            let seen = handle.state::<State>().mic_gate.read();
+            let muted = if show.mic { mic::muted() } else { None };
+            if handle.state::<State>().mic_gate.current(seen) {
+                publish_mic(&handle, muted);
+            }
             let shown = show.media;
             let now = if shown { media::current() } else { None };
             let media_open = handle.state::<State>().panel.lock().unwrap().kind == Some(PanelKind::Media);

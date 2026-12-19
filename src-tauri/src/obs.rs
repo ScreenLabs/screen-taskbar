@@ -17,6 +17,23 @@ const OBS_EXES: [&str; 3] = ["obs64.exe", "obs32.exe", "obs.exe"];
 pub struct ObsSettings {
     pub port: u16,
     pub password: Option<String>,
+    pub enabled: bool,
+}
+
+#[derive(Debug)]
+pub enum ConnectError {
+    WrongPassword,
+    Unreachable,
+}
+
+const AUTH_FAILED: u16 = 4009;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ObsIssue {
+    ServerOff,
+    WrongPassword,
+    Unreachable,
 }
 
 #[derive(Deserialize)]
@@ -25,6 +42,7 @@ struct RawSettings {
     auth_required: bool,
     server_password: Option<String>,
     server_port: Option<u16>,
+    server_enabled: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
@@ -35,6 +53,13 @@ pub struct ObsStatus {
     pub record_ms: u64,
     pub streaming: bool,
     pub stream_ms: u64,
+    pub issue: Option<ObsIssue>,
+}
+
+impl ObsStatus {
+    pub fn problem(issue: ObsIssue) -> Self {
+        Self { issue: Some(issue), ..Self::default() }
+    }
 }
 
 pub fn settings_path() -> PathBuf {
@@ -45,14 +70,14 @@ pub fn settings_path() -> PathBuf {
 pub fn read_settings(json: &str) -> Option<ObsSettings> {
     let raw: RawSettings = serde_json::from_str(json).ok()?;
     let password = if raw.auth_required { raw.server_password } else { None };
-    Some(ObsSettings { port: raw.server_port.unwrap_or(DEFAULT_PORT), password })
+    Some(ObsSettings { port: raw.server_port.unwrap_or(DEFAULT_PORT), password, enabled: raw.server_enabled.unwrap_or(true) })
 }
 
 pub fn load_settings() -> ObsSettings {
     std::fs::read_to_string(settings_path())
         .ok()
         .and_then(|text| read_settings(&text))
-        .unwrap_or(ObsSettings { port: DEFAULT_PORT, password: None })
+        .unwrap_or(ObsSettings { port: DEFAULT_PORT, password: None, enabled: true })
 }
 
 fn sha_base64(text: &str) -> String {
@@ -89,30 +114,44 @@ pub fn running() -> Option<u32> {
     }
 }
 
+#[derive(Debug)]
+struct Closed(Option<u16>);
+
+impl std::fmt::Display for Closed {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "closed {:?}", self.0)
+    }
+}
+
+impl std::error::Error for Closed {}
+
 pub struct ObsClient {
     socket: WebSocket<TcpStream>,
     next_id: u64,
 }
 
 impl ObsClient {
-    pub fn connect(settings: &ObsSettings) -> anyhow::Result<Self> {
+    pub fn connect(settings: &ObsSettings) -> Result<Self, ConnectError> {
         let address = SocketAddr::from(([127, 0, 0, 1], settings.port));
-        let stream = TcpStream::connect_timeout(&address, Duration::from_millis(500))?;
-        stream.set_read_timeout(Some(Duration::from_secs(2)))?;
-        stream.set_write_timeout(Some(Duration::from_secs(2)))?;
-        let (socket, _) = tungstenite::client(format!("ws://127.0.0.1:{}", settings.port), stream).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let stream = TcpStream::connect_timeout(&address, Duration::from_millis(500)).map_err(|_| ConnectError::Unreachable)?;
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+        let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
+        let (socket, _) = tungstenite::client(format!("ws://127.0.0.1:{}", settings.port), stream).map_err(|_| ConnectError::Unreachable)?;
         let mut client = Self { socket, next_id: 0 };
-        let hello = client.read_op(0)?;
+        let hello = client.read_op(0).map_err(|_| ConnectError::Unreachable)?;
         let mut identify = json!({"rpcVersion": 1, "eventSubscriptions": 0});
         if let Some(challenge) = hello.get("authentication") {
-            let password = settings.password.as_deref().ok_or_else(|| anyhow::anyhow!("password required"))?;
+            let password = settings.password.as_deref().ok_or(ConnectError::WrongPassword)?;
             let salt = challenge.get("salt").and_then(Value::as_str).unwrap_or_default();
             let token = challenge.get("challenge").and_then(Value::as_str).unwrap_or_default();
             identify["authentication"] = json!(auth(password, salt, token));
         }
-        client.send(json!({"op": 1, "d": identify}))?;
-        client.read_op(2)?;
-        Ok(client)
+        client.send(json!({"op": 1, "d": identify})).map_err(|_| ConnectError::Unreachable)?;
+        match client.read_op(2) {
+            Ok(_) => Ok(client),
+            Err(error) if error.downcast_ref::<Closed>().is_some_and(|closed| closed.0 == Some(AUTH_FAILED)) => Err(ConnectError::WrongPassword),
+            Err(_) => Err(ConnectError::Unreachable),
+        }
     }
 
     fn send(&mut self, value: Value) -> anyhow::Result<()> {
@@ -129,7 +168,7 @@ impl ObsClient {
                         return Ok(value.get("d").cloned().unwrap_or(Value::Null));
                     }
                 }
-                Message::Close(_) => anyhow::bail!("closed"),
+                Message::Close(frame) => return Err(Closed(frame.map(|frame| u16::from(frame.code))).into()),
                 _ => {}
             }
         }
@@ -150,7 +189,7 @@ impl ObsClient {
     pub fn status(&mut self) -> anyhow::Result<ObsStatus> {
         let (recording, record_ms) = output(&self.request("GetRecordStatus")?);
         let (streaming, stream_ms) = output(&self.request("GetStreamStatus")?);
-        Ok(ObsStatus { connected: true, recording, record_ms, streaming, stream_ms })
+        Ok(ObsStatus { connected: true, recording, record_ms, streaming, stream_ms, issue: None })
     }
 }
 
@@ -167,13 +206,13 @@ mod tests {
     #[test]
     fn reads_password_when_auth_required() {
         let json = r#"{"auth_required": true, "server_enabled": true, "server_password": "abc", "server_port": 4456}"#;
-        assert_eq!(read_settings(json), Some(ObsSettings { port: 4456, password: Some("abc".into()) }));
+        assert_eq!(read_settings(json), Some(ObsSettings { port: 4456, password: Some("abc".into()), enabled: true }));
     }
 
     #[test]
     fn no_password_without_auth() {
-        let json = r#"{"auth_required": false, "server_password": "abc"}"#;
-        assert_eq!(read_settings(json), Some(ObsSettings { port: 4455, password: None }));
+        let json = r#"{"auth_required": false, "server_password": "abc", "server_enabled": false}"#;
+        assert_eq!(read_settings(json), Some(ObsSettings { port: 4455, password: None, enabled: false }));
     }
 
     #[test]
@@ -197,7 +236,7 @@ mod tests {
         let identify: Value = serde_json::from_str(socket.read().unwrap().to_text().unwrap()).unwrap();
         assert_eq!(identify["op"], 1);
         if identify["d"]["authentication"] != json!(auth(password, salt, challenge)) {
-            socket.close(None).unwrap();
+            socket.close(Some(tungstenite::protocol::CloseFrame { code: 4009.into(), reason: "Authentication failed.".into() })).unwrap();
             let _ = socket.flush();
             return;
         }
@@ -226,15 +265,28 @@ mod tests {
     #[test]
     fn talks_to_obs_websocket() {
         let port = fake_server("segredo");
-        let mut client = ObsClient::connect(&ObsSettings { port, password: Some("segredo".into()) }).unwrap();
+        let mut client = ObsClient::connect(&ObsSettings { port, password: Some("segredo".into()), enabled: true }).unwrap();
         let status = client.status().unwrap();
-        assert_eq!(status, ObsStatus { connected: true, recording: true, record_ms: 754_000, streaming: false, stream_ms: 0 });
+        assert_eq!(status, ObsStatus { connected: true, recording: true, record_ms: 754_000, streaming: false, stream_ms: 0, issue: None });
     }
 
     #[test]
     fn wrong_password_fails() {
         let port = fake_server("segredo");
-        assert!(ObsClient::connect(&ObsSettings { port, password: Some("errada".into()) }).is_err());
+        assert!(matches!(ObsClient::connect(&ObsSettings { port, password: Some("errada".into()), enabled: true }), Err(ConnectError::WrongPassword)));
+    }
+
+    #[test]
+    fn nobody_listening_is_unreachable() {
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        assert!(matches!(ObsClient::connect(&ObsSettings { port, password: None, enabled: true }), Err(ConnectError::Unreachable)));
+    }
+
+    #[test]
+    fn issue_status_is_disconnected() {
+        let status = ObsStatus::problem(ObsIssue::ServerOff);
+        assert!(!status.connected);
+        assert_eq!(serde_json::to_value(status).unwrap()["issue"], "serverOff");
     }
 
     #[test]

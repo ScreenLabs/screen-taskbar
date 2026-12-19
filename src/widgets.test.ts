@@ -156,3 +156,40 @@ describe("toggleWidget", () => {
     expect(widgetOn({ ...show, orca: false }, "orca")).toBe(false);
   });
 });
+
+describe("updateTooltip long changelog", () => {
+  it("caps the list and keeps the call to action", () => {
+    const body = Array.from({ length: 9 }, (_, i) => `- Item ${i + 1}`).join("\n");
+    const tip = updateTooltip("0.5.0", body);
+    expect(tip.split("\n").filter((line) => line.startsWith("• "))).toHaveLength(5);
+    expect(tip).toContain("…e mais 4");
+    expect(tip.endsWith("Clique pra atualizar agora.")).toBe(true);
+  });
+});
+
+describe("renderObs issues", () => {
+  const base = { connected: false, recording: false, recordMs: 0, streaming: false, streamMs: 0 };
+  function obs() {
+    const el = document.createElement("div");
+    el.hidden = true;
+    return el;
+  }
+
+  it("explains a wrong password", () => {
+    const el = obs();
+    renderObs(el, { ...base, issue: "wrongPassword" });
+    expect(el.title).toContain("recusou a senha");
+  });
+
+  it("says it is connecting while OBS starts", () => {
+    const el = obs();
+    renderObs(el, { ...base, issue: "unreachable" });
+    expect(el.title).toBe("Conectando ao OBS…");
+  });
+
+  it("asks to turn the server on", () => {
+    const el = obs();
+    renderObs(el, { ...base, issue: "serverOff" });
+    expect(el.title).toContain("Ligue o servidor WebSocket no OBS");
+  });
+});

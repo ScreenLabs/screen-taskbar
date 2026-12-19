@@ -374,13 +374,16 @@ export interface UpdateOffer {
   notes: string | null;
 }
 
+const TOOLTIP_ITEMS = 5;
+
 export function updateTooltip(version: string, notes: string | null): string {
   const all = (notes ?? "")
     .split(/\r?\n/)
     .map((line) => line.trim().replace(/\*\*|__|`/g, ""))
     .filter((line) => line.length > 0);
   const items = all.filter((line) => /^[-*]\s+/.test(line));
-  const lines = (items.length > 0 ? items : all).map((line) => line.replace(/^[-*]\s+/, "• "));
+  const picked = (items.length > 0 ? items : all).map((line) => line.replace(/^[-*]\s+/, "• "));
+  const lines = picked.length > TOOLTIP_ITEMS ? [...picked.slice(0, TOOLTIP_ITEMS), `…e mais ${picked.length - TOOLTIP_ITEMS}`] : picked;
   if (lines.length === 0) return `Versão ${version} disponível. Clique pra atualizar agora.`;
   return `Versão ${version} disponível\n\n${lines.join("\n")}\n\nClique pra atualizar agora.`;
 }
@@ -391,7 +394,16 @@ export interface ObsStatus {
   recordMs: number;
   streaming: boolean;
   streamMs: number;
+  issue?: ObsIssue | null;
 }
+
+export type ObsIssue = "serverOff" | "wrongPassword" | "unreachable";
+
+const OBS_ISSUE_TITLES: Record<ObsIssue, string> = {
+  serverOff: "Ligue o servidor WebSocket no OBS (Ferramentas › Configurações do WebSocket) pra ver REC e LIVE aqui.",
+  wrongPassword: "O OBS recusou a senha do WebSocket. Confira em Ferramentas › Configurações do WebSocket e clique em Aplicar.",
+  unreachable: "Conectando ao OBS…",
+};
 
 export function formatDuration(ms: number): string {
   const total = Math.floor(ms / 1000);
@@ -401,7 +413,6 @@ export function formatDuration(ms: number): string {
   return hours > 0 ? `${hours}:${String(minutes).padStart(2, "0")}:${seconds}` : `${minutes}:${seconds}`;
 }
 
-const OBS_WEBSOCKET_HINT = "Ligue o servidor WebSocket no OBS (Ferramentas › Configurações do WebSocket) pra ver REC e LIVE aqui.";
 
 function obsPart(text: string, on: boolean): HTMLElement {
   const part = document.createElement("span");
@@ -421,7 +432,7 @@ export function renderObs(el: HTMLElement, status: ObsStatus | null) {
   const live = parts.length > 0;
   el.classList.toggle("live", live);
   el.replaceChildren(...(live ? parts : [obsPart("OBS", false)]));
-  el.title = !status.connected ? OBS_WEBSOCKET_HINT : live ? "Clique pra abrir o OBS." : "OBS aberto. Clique pra abrir.";
+  el.title = !status.connected ? OBS_ISSUE_TITLES[status.issue ?? "serverOff"] : live ? "Clique pra abrir o OBS." : "OBS aberto. Clique pra abrir.";
 }
 
 export function renderMic(el: HTMLElement, muted: boolean | null) {
