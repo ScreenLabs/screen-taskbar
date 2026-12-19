@@ -19,7 +19,7 @@ Botão direito na barra › **Configurações…** abre o painel com:
 - Orca e T3 Code separados;
 - todos os monitores ou só o principal;
 - modo compacto (só ícones e números; passando o mouse mostra o texto completo);
-- cor de destaque (8 prontas ou qualquer cor);
+- cor de destaque (Padrão, 8 prontas ou qualquer cor);
 - avisos de "precisa de você" e de "terminou", com ou sem som;
 - iniciar com o Windows.
 
@@ -73,7 +73,7 @@ notify_sound = false
 autostart = true
 compact = false
 monitors = "all"
-accent = "azul"
+accent = "padrao"
 order = ["orca", "screen", "system", "gpu", "network", "media", "mic", "obs"]
 
 [show]
@@ -88,7 +88,7 @@ mic = true
 obs = true
 ```
 
-`monitors` aceita `"all"` ou `"primary"`. `accent` aceita `azul`, `verde`, `roxo`, `rosa`, `laranja`, `vermelho`, `ciano`, `amarelo` ou uma cor `"#rrggbb"`. Em `order`, nomes desconhecidos são ignorados e os que faltam entram no fim.
+`monitors` aceita `"all"` ou `"primary"`. `accent` aceita `padrao` (o visual original), `azul`, `verde`, `roxo`, `rosa`, `laranja`, `vermelho`, `ciano`, `amarelo` ou uma cor `"#rrggbb"`. Em `order`, nomes desconhecidos são ignorados e os que faltam entram no fim.
 
 `orca_cli = "C:/caminho/orca.exe"` força o executável do Orca; sem ele, usa `ORCA_CLI_COMMAND` ou `orca` do PATH.
 

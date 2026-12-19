@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+- A cor **Padrão** (o visual de antes, com ícones brancos) voltou e é a primeira das cores. Arrastar as partes na mini barra das Configurações agora funciona.
+- O **OBS** diz o que está errado: servidor WebSocket desligado, senha recusada ou OBS ainda abrindo. Clicar traz a janela principal do OBS mesmo se ele estiver na bandeja.
+- O ícone do **microfone** não volta mais pro estado antigo logo depois do clique, e o balão do **↑ Atualizar** mostra até 5 novidades.
+
 ## 0.4.0
 
 - **Microfone** na barra: clique muta ou desmuta todos os mics do Windows. Mutado fica vermelho e riscado.
