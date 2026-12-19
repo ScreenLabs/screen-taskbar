@@ -4,6 +4,7 @@ mod focus;
 mod island;
 mod gpu;
 mod legacy;
+mod loopback;
 mod mcping;
 mod mic;
 mod network;
@@ -12,6 +13,7 @@ mod media;
 mod orca;
 mod panel;
 mod placement;
+mod spectrum;
 mod system;
 mod update;
 mod t3;
@@ -65,10 +67,11 @@ struct BarSettings {
     order: Vec<Widget>,
     compact: bool,
     accent: String,
+    visualizer: bool,
 }
 
 fn bar_settings(config: &Config) -> BarSettings {
-    BarSettings { show: config.show, order: config.order.clone(), compact: config.compact, accent: config.accent.clone() }
+    BarSettings { show: config.show, order: config.order.clone(), compact: config.compact, accent: config.accent.clone(), visualizer: config.visualizer }
 }
 
 #[derive(Default)]
@@ -314,6 +317,62 @@ fn start_obs(app: &AppHandle) {
             drop(snapshot);
             announce(&handle, island::obs_islands(previous.as_ref(), status.as_ref()), settings(&handle).notify_sound);
             std::thread::sleep(obs::poll_delay(open));
+        }
+    });
+}
+
+fn emit_spectrum(app: &AppHandle, values: [f32; 5]) {
+    let rounded = values.map(|value| (value * 100.0).round() / 100.0);
+    let _ = app.emit_filter("spectrum", rounded, |target| matches!(target, tauri::EventTarget::WebviewWindow { label } if label.starts_with("bar-")));
+}
+
+fn start_visualizer(app: &AppHandle) {
+    use std::sync::atomic::Ordering;
+    use std::time::Instant;
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        let mut capture: Option<loopback::Capture> = None;
+        let mut failed_at: Option<Instant> = None;
+        let mut samples: Vec<f32> = Vec::with_capacity(spectrum::FFT_SIZE * 4);
+        let mut smoother = spectrum::Smoother::default();
+        let mut quiet = true;
+        loop {
+            let config = settings(&handle);
+            let state = handle.state::<State>();
+            let playing = state.snapshot.lock().unwrap().media.as_ref().is_some_and(|media| media.playing);
+            let wanted = config.visualizer && config.show.media && playing && state.bars_visible.load(Ordering::SeqCst);
+            if !wanted {
+                capture = None;
+                if !quiet {
+                    emit_spectrum(&handle, [0.0; 5]);
+                    smoother = spectrum::Smoother::default();
+                    samples.clear();
+                    quiet = true;
+                }
+                std::thread::sleep(Duration::from_millis(500));
+                continue;
+            }
+            if capture.is_none() && spectrum::retry_due(failed_at, Instant::now()) {
+                capture = loopback::Capture::open();
+                if capture.is_none() {
+                    failed_at = Some(Instant::now());
+                }
+            }
+            if let Some(active) = capture.as_mut() {
+                if active.read(&mut samples).is_ok() {
+                    if samples.len() > spectrum::FFT_SIZE * 2 {
+                        samples.drain(..samples.len() - spectrum::FFT_SIZE);
+                    }
+                    emit_spectrum(&handle, smoother.step(spectrum::bands(&samples, active.sample_rate())));
+                    quiet = false;
+                } else {
+                    capture = None;
+                    failed_at = Some(Instant::now());
+                    samples.clear();
+                    emit_spectrum(&handle, [0.0; 5]);
+                }
+            }
+            std::thread::sleep(Duration::from_millis(33));
         }
     });
 }
@@ -935,6 +994,7 @@ pub fn run() {
             start_pollers(app.handle(), config.clone());
             start_t3_poller(app.handle(), config.clone());
             start_media(app.handle());
+            start_visualizer(app.handle());
             start_obs(app.handle());
             start_updater(app.handle());
             start_placement(app.handle());

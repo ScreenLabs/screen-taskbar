@@ -8,7 +8,7 @@ thread_local! {
     static ENUMERATOR: RefCell<Option<IMMDeviceEnumerator>> = const { RefCell::new(None) };
 }
 
-fn enumerator() -> Option<IMMDeviceEnumerator> {
+pub(crate) fn enumerator() -> Option<IMMDeviceEnumerator> {
     ENUMERATOR.with(|cached| {
         let mut cached = cached.borrow_mut();
         if cached.is_none() {

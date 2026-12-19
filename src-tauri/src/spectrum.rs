@@ -1,0 +1,113 @@
+use rustfft::FftPlanner;
+use rustfft::num_complex::Complex;
+use std::time::{Duration, Instant};
+
+pub const FFT_SIZE: usize = 1024;
+pub const EDGES: [f32; 6] = [60.0, 250.0, 500.0, 2000.0, 6000.0, 16000.0];
+const PEAK_FLOOR: f32 = 0.02;
+const PEAK_DECAY: f32 = 0.995;
+const ATTACK: f32 = 0.6;
+const RELEASE: f32 = 0.15;
+const RETRY: Duration = Duration::from_secs(2);
+
+pub fn bands(samples: &[f32], sample_rate: u32) -> [f32; 5] {
+    let mut result = [0.0; 5];
+    if samples.len() < FFT_SIZE || sample_rate == 0 {
+        return result;
+    }
+    let window = &samples[samples.len() - FFT_SIZE..];
+    let mut buffer: Vec<Complex<f32>> = window
+        .iter()
+        .enumerate()
+        .map(|(i, sample)| {
+            let hann = 0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / (FFT_SIZE - 1) as f32).cos();
+            Complex::new(sample * hann, 0.0)
+        })
+        .collect();
+    FftPlanner::new().plan_fft_forward(FFT_SIZE).process(&mut buffer);
+    let scale = 4.0 / FFT_SIZE as f32;
+    let bin_hz = sample_rate as f32 / FFT_SIZE as f32;
+    for (k, value) in buffer.iter().enumerate().take(FFT_SIZE / 2).skip(1) {
+        let freq = k as f32 * bin_hz;
+        let Some(band) = (0..5).find(|&b| freq >= EDGES[b] && freq < EDGES[b + 1]) else {
+            continue;
+        };
+        result[band] = result[band].max(value.norm() * scale);
+    }
+    result
+}
+
+pub struct Smoother {
+    peak: f32,
+    values: [f32; 5],
+}
+
+impl Default for Smoother {
+    fn default() -> Self {
+        Self { peak: PEAK_FLOOR, values: [0.0; 5] }
+    }
+}
+
+impl Smoother {
+    pub fn step(&mut self, raw: [f32; 5]) -> [f32; 5] {
+        let loudest = raw.iter().copied().fold(0.0, f32::max);
+        self.peak = loudest.max(self.peak * PEAK_DECAY).max(PEAK_FLOOR);
+        for (value, sample) in self.values.iter_mut().zip(raw) {
+            let target = (sample / self.peak).clamp(0.0, 1.0);
+            let rate = if target > *value { ATTACK } else { RELEASE };
+            *value = (*value + (target - *value) * rate).clamp(0.0, 1.0);
+        }
+        self.values
+    }
+}
+
+pub fn retry_due(failed_at: Option<Instant>, now: Instant) -> bool {
+    failed_at.is_none_or(|at| now.duration_since(at) >= RETRY)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sine(freq: f32, rate: u32) -> Vec<f32> {
+        (0..FFT_SIZE).map(|i| (2.0 * std::f32::consts::PI * freq * i as f32 / rate as f32).sin()).collect()
+    }
+
+    fn loudest(values: [f32; 5]) -> usize {
+        values.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).unwrap().0
+    }
+
+    #[test]
+    fn bass_lands_in_first_band() {
+        assert_eq!(loudest(bands(&sine(120.0, 48_000), 48_000)), 0);
+    }
+
+    #[test]
+    fn treble_lands_in_fourth_band() {
+        assert_eq!(loudest(bands(&sine(4_000.0, 48_000), 48_000)), 3);
+    }
+
+    #[test]
+    fn silence_and_short_input_are_flat() {
+        assert_eq!(bands(&vec![0.0; FFT_SIZE], 48_000), [0.0; 5]);
+        assert_eq!(bands(&[0.5; 10], 48_000), [0.0; 5]);
+    }
+
+    #[test]
+    fn smoother_rises_fast_and_falls_slow() {
+        let mut smoother = Smoother::default();
+        let up = smoother.step([1.0, 0.0, 0.0, 0.0, 0.0]);
+        assert!(up[0] >= 0.6);
+        let down = smoother.step([0.0; 5]);
+        assert!(down[0] > 0.4 && down[0] < up[0]);
+        assert!(down.iter().all(|v| (0.0..=1.0).contains(v)));
+    }
+
+    #[test]
+    fn retry_waits_two_seconds() {
+        let now = Instant::now();
+        assert!(retry_due(None, now));
+        assert!(!retry_due(Some(now), now + Duration::from_millis(1_500)));
+        assert!(retry_due(Some(now), now + Duration::from_secs(2)));
+    }
+}

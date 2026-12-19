@@ -33,6 +33,7 @@ sha2 = "0.10"
 tungstenite = { version = "0.28", default-features = false, features = ["handshake"] }
 rusqlite = { version = "0.37", features = ["bundled"] }
 tauri-plugin-drag = "2"
+rustfft = "6"
 
 [profile.dev]
 debug = "line-tables-only"

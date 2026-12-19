@@ -22,6 +22,7 @@ pub struct Config {
     pub monitors: Monitors,
     #[serde(deserialize_with = "lenient_order")]
     pub order: Vec<Widget>,
+    pub visualizer: bool,
     pub show: Show,
     #[serde(deserialize_with = "lenient_accent")]
     pub accent: String,
@@ -149,6 +150,7 @@ impl Default for Config {
             compact: false,
             monitors: Monitors::All,
             order: Widget::ALL.to_vec(),
+            visualizer: true,
             show: Show::default(),
             accent: ACCENTS[0].to_string(),
         }
@@ -318,6 +320,14 @@ mod tests {
         assert!(!show.source_on(Source::Orca));
         assert!(Show::default().source_on(Source::Orca));
         assert!(!Show { t3: false, ..Show::default() }.source_on(Source::T3));
+    }
+
+    #[test]
+    fn visualizer_defaults_on() {
+        assert!(Config::default().visualizer);
+        let path = temp_file("config.toml");
+        fs::write(&path, "compact = true\n").unwrap();
+        assert!(load(&path).visualizer);
     }
 
     #[test]
