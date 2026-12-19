@@ -10,7 +10,8 @@ Widgets dentro da própria taskbar do Windows 11, no espaço vazio à esquerda:
 - **música tocando** (Spotify, YouTube ou qualquer player que o Windows reconheça), com voltar, pausar e pular. Barrinhas dançam no ritmo do som. Clicando no título abre capa, tempo e volume;
 - **microfone**: clique muta ou desmuta todos os mics do Windows (vermelho e riscado quando mutado);
 - **OBS**, só quando ele está aberto: **● REC** e **LIVE** com o tempo. Clicando traz o OBS pra frente. Para ver REC e LIVE, ligue o servidor WebSocket no OBS (Ferramentas › Configurações do WebSocket); a senha é lida sozinha do OBS;
-- **bandeja**: solte arquivos ou pastas em cima da barra pra guardar (só o atalho, o arquivo fica onde está). Clicando na caixinha abre a lista: arraste de lá pra qualquer lugar, dois cliques abre, o X tira.
+- **bandeja**: solte arquivos ou pastas em cima da barra pra guardar (só o atalho, o arquivo fica onde está). Clicando na caixinha abre a lista: arraste de lá pra qualquer lugar, dois cliques abre, o X tira;
+- **Vibrance**: cor de tela por jogo (vibração digital, brilho, contraste e gama). Vem desligado. Clicando, ligue, adicione o jogo e ajuste; as cores só mudam com ele na tela e voltam ao que eram quando ele sai.
 
 Aparece na taskbar de **todos os monitores**.
 
@@ -78,7 +79,7 @@ monitors = "all"
 accent = "padrao"
 visualizer = true
 language = "auto"
-order = ["orca", "screen", "system", "gpu", "network", "media", "mic", "obs", "tray"]
+order = ["orca", "screen", "system", "gpu", "network", "media", "mic", "obs", "tray", "vibrance"]
 
 [show]
 orca = true
@@ -91,6 +92,7 @@ media = true
 mic = true
 obs = true
 tray = true
+vibrance = true
 
 [parts]
 "screen.word" = false
@@ -111,6 +113,16 @@ done = "verde"
 `orca_cli = "C:/caminho/orca.exe"` força o executável do Orca; sem ele, usa `ORCA_CLI_COMMAND` ou `orca` do PATH.
 
 O T3 Code é achado sozinho em `%USERPROFILE%\.t3` (ou em `T3CODE_HOME`). O app só lê o banco local do T3 e responde pelo comando `t3`. Esse banco é interno do T3: se uma atualização mudar o formato, as threads do T3 somem da barra até o Taskbar ser atualizado. Pedidos de permissão e perguntas múltiplas são respondidos no próprio T3, e threads de outras máquinas não aparecem.
+
+## Vibrance
+
+A vibração digital passa pelo driver da placa (NVIDIA ou AMD); em outras placas funcionam só brilho, contraste e gama. O Taskbar nunca abre, lê nem manda mensagem pro processo do jogo: ele só olha qual janela está na frente e muda a cor do monitor.
+
+- Os jogos ficam em `%APPDATA%\taskbar\vibrance.json`. Na primeira vez, os perfis do app Vibrance (`%APPDATA%\Vibrance\config.ini`) são copiados pra lá.
+- Com o app Vibrance aberto, o Taskbar não mexe nas cores.
+- Se o Taskbar cair no meio de um jogo, as cores de antes voltam quando ele abrir de novo.
+- **Compartilhar** copia um texto `vibrance:...`. Quem copiar esse texto e abrir o painel recebe o convite pra importar.
+- Esconder o item da barra também para as cores.
 
 ## Licença
 

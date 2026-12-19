@@ -14,6 +14,7 @@ pub enum PanelKind {
     Media,
     Settings,
     Tray,
+    Vibrance,
 }
 
 #[derive(Debug, Default)]

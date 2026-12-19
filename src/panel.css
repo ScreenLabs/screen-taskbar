@@ -926,3 +926,351 @@ body.grabbing * {
   opacity: 1;
   background: var(--sunken);
 }
+
+#vibrance-view {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 4px;
+}
+
+.vib-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 0 4px 6px;
+}
+
+.vib-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  text-align: left;
+}
+
+.vib-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.vib-state,
+.vib-detail {
+  overflow: hidden;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.55;
+}
+
+.vib-name {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vib-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  object-fit: contain;
+}
+
+.vib-mark {
+  background: var(--accent);
+  color: var(--surface);
+}
+
+.vib-mark svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.vib-letter {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.vib-notice {
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, #ffb02e 40%, transparent);
+  border-radius: 9px;
+  background: color-mix(in srgb, #ffb02e 12%, transparent);
+  line-height: 1.4;
+}
+
+.vib-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
+}
+
+.vib-card-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.vib-card-head:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.vib-pill {
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.vib-arrow {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.55;
+  transition: transform 0.15s;
+}
+
+.vib-card-head[aria-expanded="true"] .vib-arrow {
+  transform: rotate(180deg);
+}
+
+.vib-field {
+  padding: 4px 14px 10px;
+}
+
+.vib-field-head {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 7px;
+}
+
+.vib-value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.vib-slider {
+  --fill: 0%;
+  display: block;
+  width: 100%;
+  height: 4px;
+  margin: 0;
+  border-radius: 2px;
+  outline-offset: 6px;
+  background: linear-gradient(to right, var(--accent) var(--fill), rgba(255, 255, 255, 0.14) var(--fill));
+  cursor: pointer;
+  appearance: none;
+}
+
+.vib-slider::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: #ffffff;
+  appearance: none;
+}
+
+.vib-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 10px 10px;
+}
+
+.vib-actions .danger {
+  margin-left: auto;
+}
+
+.vib-ask {
+  flex: 1;
+  padding-left: 4px;
+  opacity: 0.7;
+}
+
+.vib-ask ~ .danger {
+  margin-left: 0;
+}
+
+.link-button.danger {
+  color: #ff7b7b;
+}
+
+.vib-offer {
+  padding: 11px 12px 12px;
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
+
+.vib-offer-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.vib-offer-values {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 10px 0;
+}
+
+.vib-offer-values div {
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: var(--raised);
+}
+
+.vib-offer-values dt {
+  font-size: 10.5px;
+  opacity: 0.6;
+}
+
+.vib-offer-values dd {
+  margin: 1px 0 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.vib-close,
+.vib-back {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font-size: 17px;
+  cursor: pointer;
+}
+
+.vib-close:hover,
+.vib-back:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.vib-back svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.vib-main {
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #101010;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.vib-main:hover {
+  background: color-mix(in srgb, var(--accent) 85%, #ffffff);
+}
+
+.vib-add {
+  padding: 11px;
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+.vib-add:hover {
+  border-color: var(--accent);
+  opacity: 1;
+}
+
+.vib-candidates {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vib-candidate {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.vib-candidate:hover {
+  background: var(--raised);
+}
+
+.vib-footer {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 2px 4px 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: color-mix(in srgb, var(--ink) 60%, transparent);
+}
+
+.vib-footer.good::before,
+.vib-footer.warn::before {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #3ccf7a;
+  content: "";
+}
+
+.vib-footer.warn::before {
+  background: #ffb02e;
+}
+
+.vib-footer.bad {
+  color: #ff7b7b;
+}

@@ -52,6 +52,13 @@ pub fn notice_title(lang: Lang, kind: NoticeKind, title: &str) -> String {
     format!("{title} {action}")
 }
 
+pub fn pick_game(lang: Lang) -> &'static str {
+    match lang {
+        Lang::Pt => "Escolha o .exe do jogo",
+        Lang::En => "Choose the game's .exe",
+    }
+}
+
 pub fn menu_settings(lang: Lang) -> &'static str {
     match lang {
         Lang::Pt => "Configurações…",

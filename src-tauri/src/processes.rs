@@ -154,11 +154,16 @@ mod tests {
     #[test]
     fn only_the_guard_opens_a_process() {
         let banned = [concat!("Open", "Process("), concat!("refresh_", "processes")];
-        for entry in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src")).unwrap() {
-            let path = entry.unwrap().path();
-            if path.extension().is_some_and(|ext| ext == "rs") && !path.ends_with("guard.rs") {
-                let code = std::fs::read_to_string(&path).unwrap();
-                assert!(!banned.iter().any(|call| code.contains(call)), "{} opens a process", path.display());
+        let mut folders = vec![std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/src"))];
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    folders.push(path);
+                } else if path.extension().is_some_and(|ext| ext == "rs") && !path.ends_with("guard.rs") {
+                    let code = std::fs::read_to_string(&path).unwrap();
+                    assert!(!banned.iter().any(|call| code.contains(call)), "{} opens a process", path.display());
+                }
             }
         }
     }

@@ -212,7 +212,7 @@ function shown(el: Element): boolean {
   return !(el as HTMLElement).hidden && !el.hasAttribute("data-dropped") && !el.hasAttribute("data-off") && !el.hasAttribute("data-part-off");
 }
 
-export type Widget = "orca" | "screen" | "system" | "gpu" | "network" | "media" | "mic" | "obs" | "tray";
+export type Widget = "orca" | "screen" | "system" | "gpu" | "network" | "media" | "mic" | "obs" | "tray" | "vibrance";
 
 export type Accent = "padrao" | "azul" | "verde" | "roxo" | "rosa" | "laranja" | "vermelho" | "ciano" | "amarelo";
 
@@ -230,6 +230,7 @@ export interface Show {
   mic: boolean;
   obs: boolean;
   tray: boolean;
+  vibrance: boolean;
 }
 
 export function widgetOn(show: Show, widget: Widget): boolean {
@@ -338,6 +339,7 @@ const widgetElements: Record<Widget, string[]> = {
   mic: ["mic"],
   obs: ["obs"],
   tray: ["tray"],
+  vibrance: ["vibrance"],
 };
 
 const showGroups: [Widget, string[]][] = (Object.keys(widgetElements) as Widget[]).map((widget) => [
@@ -511,7 +513,7 @@ export function renderSystem(root: HTMLElement, stats: SystemStats, parts: Parts
   }
 }
 
-export const dropOrder = ["#orca-done", "#media-title", "#net", "#online-word", "#gpu-meter", "#orca-working", "#media", "#ram-meter", "#cpu-meter", "#tray", "#obs", "#mic"];
+export const dropOrder = ["#orca-done", "#media-title", "#net", "#online-word", "#gpu-meter", "#orca-working", "#media", "#ram-meter", "#cpu-meter", "#vibrance", "#tray", "#obs", "#mic"];
 
 function lastVisiblePart(el: HTMLElement): boolean {
   const pill = el.closest("#orca-pill");
