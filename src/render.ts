@@ -204,7 +204,7 @@ function shown(el: Element): boolean {
 
 export type Widget = "orca" | "screen" | "system" | "gpu" | "network" | "media" | "mic" | "obs";
 
-export type Accent = "azul" | "verde" | "roxo" | "rosa" | "laranja" | "vermelho" | "ciano" | "amarelo";
+export type Accent = "padrao" | "azul" | "verde" | "roxo" | "rosa" | "laranja" | "vermelho" | "ciano" | "amarelo";
 
 export type AccentSetting = Accent | `#${string}`;
 
@@ -255,6 +255,7 @@ export interface BarSettings {
 }
 
 export const accents: Record<Accent, string> = {
+  padrao: "#4c8dff",
   azul: "#4ea1ff",
   verde: "#3ccf7a",
   roxo: "#a78bfa",
@@ -266,6 +267,7 @@ export const accents: Record<Accent, string> = {
 };
 
 export const accentNames: Record<Accent, string> = {
+  padrao: "Padrão",
   azul: "Azul",
   verde: "Verde",
   roxo: "Roxo",
@@ -282,9 +284,21 @@ export function isCustomAccent(accent: string): boolean {
   return HEX_COLOR.test(accent);
 }
 
+const DEFAULT_BAR_INK = "rgba(232, 236, 245, 0.7)";
+const DEFAULT_TINT = "#808080";
+
 export function applyAccent(root: HTMLElement, accent: string) {
-  const color = isCustomAccent(accent) ? accent.toLowerCase() : (accents[accent as Accent] ?? accents.azul);
+  const known = isCustomAccent(accent) || accent in accents;
+  const name = known ? accent : "padrao";
+  const color = isCustomAccent(name) ? name.toLowerCase() : accents[name as Accent];
   root.style.setProperty("--accent", color);
+  if (name === "padrao") {
+    root.style.setProperty("--accent-bar", DEFAULT_BAR_INK);
+    root.style.setProperty("--tint", DEFAULT_TINT);
+  } else {
+    root.style.setProperty("--accent-bar", color);
+    root.style.removeProperty("--tint");
+  }
 }
 
 const CUSTOM_SATURATION = 0.85;

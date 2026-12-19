@@ -8,10 +8,26 @@ describe("applyAccent", () => {
     expect(root.style.getPropertyValue("--accent")).toBe("#a78bfa");
   });
 
-  it("falls back to azul for unknown names", () => {
+  it("falls back to padrão for unknown names", () => {
     const root = document.createElement("div");
     applyAccent(root, "chartreuse");
-    expect(root.style.getPropertyValue("--accent")).toBe("#4ea1ff");
+    expect(root.style.getPropertyValue("--accent")).toBe("#4c8dff");
+  });
+
+  it("padrão keeps the old look: dim white bar, blue panel, neutral surface", () => {
+    const root = document.createElement("div");
+    applyAccent(root, "padrao");
+    expect(root.style.getPropertyValue("--accent")).toBe("#4c8dff");
+    expect(root.style.getPropertyValue("--accent-bar")).toBe("rgba(232, 236, 245, 0.7)");
+    expect(root.style.getPropertyValue("--tint")).toBe("#808080");
+  });
+
+  it("a color paints the bar too and tints the surface", () => {
+    const root = document.createElement("div");
+    applyAccent(root, "padrao");
+    applyAccent(root, "verde");
+    expect(root.style.getPropertyValue("--accent-bar")).toBe("#3ccf7a");
+    expect(root.style.getPropertyValue("--tint")).toBe("");
   });
 });
 

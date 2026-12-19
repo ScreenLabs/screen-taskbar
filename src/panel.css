@@ -1,9 +1,9 @@
 :root {
-  --accent: #4ea1ff;
+  --accent: #4c8dff;
   --ink: #ededeb;
-  --surface: color-mix(in srgb, var(--accent) 5%, #141414);
-  --raised: color-mix(in srgb, var(--accent) 8%, #2c2c2c);
-  --sunken: color-mix(in srgb, var(--accent) 4%, #0c0c0c);
+  --surface: color-mix(in srgb, var(--tint, var(--accent)) 5%, #141414);
+  --raised: color-mix(in srgb, var(--tint, var(--accent)) 8%, #2c2c2c);
+  --sunken: color-mix(in srgb, var(--tint, var(--accent)) 4%, #0c0c0c);
   --line: rgba(255, 255, 255, 0.08);
 }
 
@@ -404,6 +404,10 @@ h4:not(:first-child) {
   font-variant-numeric: tabular-nums;
   text-align: right;
   opacity: 0.6;
+}
+
+.swatch.padrao {
+  background: linear-gradient(135deg, #d9dce3 50%, #4c8dff 50%);
 }
 
 .swatch.custom {

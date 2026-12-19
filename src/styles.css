@@ -1,5 +1,6 @@
 :root {
-  --accent: #4ea1ff;
+  --accent: #4c8dff;
+  --accent-bar: rgba(232, 236, 245, 0.7);
 }
 
 html,
@@ -136,11 +137,11 @@ body {
   flex: none;
   width: 13px;
   height: 13px;
-  color: var(--accent);
+  color: var(--accent-bar);
 }
 
 .meter .word {
-  color: var(--accent);
+  color: var(--accent-bar);
   opacity: 0.85;
 }
 
@@ -150,7 +151,7 @@ body {
 
 #net .arrow {
   width: 1.2ch;
-  color: var(--accent);
+  color: var(--accent-bar);
 }
 
 #net-down,
@@ -210,7 +211,7 @@ body.compact #orca-done .text {
 #media .note {
   flex: none;
   margin-right: 2px;
-  color: var(--accent);
+  color: var(--accent-bar);
 }
 
 #media .note,
@@ -283,7 +284,7 @@ body.compact #orca-done .text {
   border: 0;
   border-radius: 5px;
   background: transparent;
-  color: var(--accent);
+  color: var(--accent-bar);
   cursor: pointer;
 }
 

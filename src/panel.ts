@@ -490,8 +490,8 @@ function accentChoice(current: Config): HTMLElement[] {
   swatches.setAttribute("role", "radiogroup");
   swatches.setAttribute("aria-label", "Cor de destaque");
   for (const accent of Object.keys(accents) as Accent[]) {
-    const button = el("button", "swatch");
-    button.style.background = accents[accent];
+    const button = el("button", accent === "padrao" ? "swatch padrao" : "swatch");
+    if (accent !== "padrao") button.style.background = accents[accent];
     button.title = accentNames[accent];
     button.setAttribute("role", "radio");
     button.setAttribute("aria-label", accentNames[accent]);

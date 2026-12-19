@@ -26,7 +26,7 @@ pub struct Config {
     pub accent: String,
 }
 
-pub const ACCENTS: [&str; 8] = ["azul", "verde", "roxo", "rosa", "laranja", "vermelho", "ciano", "amarelo"];
+pub const ACCENTS: [&str; 9] = ["padrao", "azul", "verde", "roxo", "rosa", "laranja", "vermelho", "ciano", "amarelo"];
 
 pub fn normalize_accent(value: &str) -> String {
     let value = value.trim().to_lowercase();
@@ -282,7 +282,7 @@ mod tests {
     fn defaults_v4() {
         let config = Config::default();
         assert!(config.show.mic && config.show.obs);
-        assert_eq!(config.accent, "azul");
+        assert_eq!(config.accent, "padrao");
         assert_eq!(config.order[config.order.len() - 2..], [Widget::Mic, Widget::Obs]);
     }
 
@@ -300,7 +300,7 @@ mod tests {
         let path = temp_file("config.toml");
         fs::write(&path, "accent = \"chartreuse\"\ncompact = true\n").unwrap();
         let config = load(&path);
-        assert_eq!(config.accent, "azul");
+        assert_eq!(config.accent, "padrao");
         assert!(config.compact);
     }
 
@@ -322,8 +322,9 @@ mod tests {
 
     #[test]
     fn bad_hex_accent_falls_back() {
-        assert_eq!(normalize_accent("#ff88"), "azul");
-        assert_eq!(normalize_accent("#gg8800"), "azul");
+        assert_eq!(normalize_accent("#ff88"), "padrao");
+        assert_eq!(normalize_accent("#gg8800"), "padrao");
+        assert_eq!(normalize_accent("azul"), "azul");
         assert_eq!(normalize_accent("Verde"), "verde");
     }
 
@@ -332,7 +333,7 @@ mod tests {
         let path = temp_file("config.toml");
         fs::write(&path, "accent = 3\ncompact = true\n").unwrap();
         let config = load(&path);
-        assert_eq!(config.accent, "azul");
+        assert_eq!(config.accent, "padrao");
         assert!(config.compact);
     }
 }
