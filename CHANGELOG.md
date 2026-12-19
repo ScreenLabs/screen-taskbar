@@ -1,0 +1,30 @@
+# Changelog
+
+## 0.3.2
+
+- O volume do painel de música agora é o volume geral do Windows, o mesmo do ícone de som da barra de tarefas.
+
+## 0.3.1
+
+- Procura versão nova a cada 30 minutos. Quando acha, aparece o botão **↑ Atualizar** na barra; se ninguém clicar em 1 hora, atualiza sozinho (menos com jogo em tela cheia aberto).
+- Botão **Procurar atualização** em Configurações › Sistema.
+
+## 0.3.0
+
+- A barra aparece na taskbar de todos os monitores.
+- Painel de **Configurações** (botão direito › Configurações…): ligar e desligar cada parte, mudar a ordem arrastando, todos os monitores ou só o principal, modo compacto, avisos com ou sem som e iniciar com o Windows.
+- Uso da **GPU** e velocidade da **rede** na barra.
+- Threads do **T3 Code** junto com os chats do Orca, com aviso e resposta pelo painel (PR #1).
+
+## 0.2.0
+
+- Clicando no indicador do Orca abre um painel com cada chat, e dá pra responder quem está te esperando ali mesmo.
+- Avisos do Windows quando um chat precisa de você ou termina.
+- Clicando em CPU ou RAM mostra os 5 programas que mais gastam.
+- Música tocando na barra, com capa, tempo, voltar, pausar, pular e volume.
+- Botão direito liga e desliga cada parte.
+- Atualização automática.
+
+## 0.1.0
+
+- Primeira versão: chats do Orca, jogadores online na Screen, CPU e RAM dentro da taskbar.

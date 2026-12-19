@@ -47,8 +47,9 @@ Testes: `npm test` e `cargo test --manifest-path src-tauri/Cargo.toml` (os teste
 ## Lançar uma versão
 
 1. Suba a versão em `package.json`, `src-tauri/Cargo.toml` e `src-tauri/tauri.conf.json`.
-2. Crie e envie a tag: `git tag v0.2.1 && git push origin v0.2.1`.
-3. O GitHub Actions compila, assina e publica o instalador e o `latest.json`, que é de onde os apps instalados puxam a atualização.
+1. Escreva o que mudou numa seção `## <versão>` no topo do `CHANGELOG.md` (em português, do ponto de vista de quem usa). Ela vira a descrição do release; sem ela o release falha.
+1. Crie e envie a tag: `git tag v0.2.1 && git push origin v0.2.1`.
+1. O GitHub Actions compila, assina e publica o instalador e o `latest.json`, que é de onde os apps instalados puxam a atualização.
 
 A assinatura usa a chave privada nos secrets `TAURI_SIGNING_PRIVATE_KEY` e `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` do repositório. Só a chave pública fica no código. Sem a chave privada não dá pra publicar atualização, então guarde uma cópia dela em lugar seguro.
 

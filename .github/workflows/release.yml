@@ -22,6 +22,21 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci
+      - id: changelog
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          notes=$(awk -v head="## $version" '$0 == head { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md)
+          if [ -z "$(printf '%s' "$notes" | tr -d '[:space:]')" ]; then
+            echo "CHANGELOG.md has no section for $version"
+            exit 1
+          fi
+          {
+            echo "body<<CHANGELOG_EOF"
+            printf '%s\n\n' "$notes"
+            echo "Instale o setup abaixo. Quem já tem a 0.2.0 ou mais nova recebe esta versão sozinho."
+            echo "CHANGELOG_EOF"
+          } >> "$GITHUB_OUTPUT"
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -30,5 +45,5 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: Screen Taskbar ${{ github.ref_name }}
-          releaseBody: Instale o setup abaixo. Quem já tem a 0.2.0 ou mais nova recebe esta versão sozinho.
+          releaseBody: ${{ steps.changelog.outputs.body }}
           includeUpdaterJson: true
