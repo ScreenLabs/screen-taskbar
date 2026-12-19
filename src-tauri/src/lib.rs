@@ -1,6 +1,7 @@
 mod config;
 mod focus;
 mod mcping;
+mod network;
 mod media;
 mod orca;
 mod panel;
