@@ -16,10 +16,10 @@ Aparece na taskbar de **todos os monitores**.
 
 Botão direito na barra › **Configurações…** abre o painel com:
 
-- cada parte da barra ligada ou desligada, e a ordem delas (arraste pela alça);
+- cada item da barra ligado ou desligado, e a ordem deles (arraste pela alça);
+- os pedacinhos de cada item: clique no item e escolha o que aparece (a palavra "online", o "CPU", só o número do "rodando", as setinhas da rede, o nome da música...);
 - Orca e T3 Code separados;
 - todos os monitores ou só o principal;
-- modo compacto (só ícones e números; passando o mouse mostra o texto completo);
 - barrinhas no ritmo da música;
 - cor de destaque (Padrão, 8 prontas ou qualquer cor);
 - idioma: Automático (segue o idioma de exibição do Windows), Português ou English;
@@ -74,7 +74,6 @@ notify_waiting = true
 notify_done = true
 notify_sound = false
 autostart = true
-compact = false
 monitors = "all"
 accent = "padrao"
 visualizer = true
@@ -92,9 +91,15 @@ media = true
 mic = true
 obs = true
 tray = true
+
+[parts]
+"screen.word" = false
+"orca.working.word" = false
 ```
 
 `monitors` aceita `"all"` ou `"primary"`. `accent` aceita `padrao` (o visual original), `azul`, `verde`, `roxo`, `rosa`, `laranja`, `vermelho`, `ciano`, `amarelo` ou uma cor `"#rrggbb"`. `language` aceita `"auto"` (o idioma de exibição do Windows: português se ele estiver em português, inglês nos outros casos), `"pt"` ou `"en"`. Em `order`, nomes desconhecidos são ignorados e os que faltam entram no fim.
+
+`[parts]` guarda só o que foi mudado em relação ao padrão. Peças: `orca.waiting`, `orca.working`, `orca.done` (e `.word` de cada uma, a palavra depois do número), `screen.icon`, `screen.word`, `cpu`, `cpu.word`, `cpu.icon`, `ram`, `ram.word`, `ram.icon`, `gpu.word`, `gpu.icon`, `net.arrows`, `net.down`, `net.up`, `net.unit`, `media.note`, `media.title`, `media.buttons`, `obs.label`, `obs.time`, `tray.count`. Os ícones de CPU, RAM e GPU começam desligados, o resto ligado. O antigo `compact = true` vira as peças equivalentes na primeira vez que o app abre.
 
 `orca_cli = "C:/caminho/orca.exe"` força o executável do Orca; sem ele, usa `ORCA_CLI_COMMAND` ou `orca` do PATH.
 

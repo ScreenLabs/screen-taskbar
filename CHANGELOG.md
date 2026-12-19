@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0
+
+- Dá pra escolher **cada pedacinho** da barra. Em Configurações, clique num item e acenda ou apague o que quiser: tirar a palavra "online" e deixar só o número, deixar só o número do "rodando", esconder só a RAM, as setinhas da rede, o nome da música...
+- Ligar e desligar um item agora fica em "Mostrar na barra", embaixo do item escolhido.
+- O modo compacto saiu. Quem usava continua com a barra igual.
+
 ## 0.7.2
 
 - Se a barra fechar sozinha por algum motivo, ela **reabre em poucos segundos**. Sair pelo menu continua fechando de vez.
