@@ -19,9 +19,9 @@ export const kindIcons: Record<TrayKind, string> = {
 };
 
 export function renderTrayCount(el: HTMLElement, count: number) {
-  el.hidden = count === 0;
-  el.title = count === 1 ? "1 arquivo na bandeja" : `${count} arquivos na bandeja`;
-  el.querySelector(".num")!.textContent = String(count);
+  el.hidden = false;
+  el.title = count === 0 ? "Solte arquivos aqui pra guardar" : count === 1 ? "1 arquivo na bandeja" : `${count} arquivos na bandeja`;
+  el.querySelector(".num")!.textContent = count === 0 ? "" : String(count);
 }
 
 export function trayRow(item: TrayItem): HTMLElement {

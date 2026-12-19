@@ -1,5 +1,6 @@
 mod agents;
 mod config;
+mod filedrop;
 mod focus;
 mod island;
 mod gpu;
@@ -852,6 +853,17 @@ fn create_bar(app: &AppHandle, label: &str, tray: isize) {
     });
 }
 
+fn cover_bar(app: &AppHandle, label: &str, raw: isize) {
+    let hover_app = app.clone();
+    let hover_label = label.to_string();
+    let drop_app = app.clone();
+    let hover: filedrop::Hover = std::sync::Arc::new(move |on| {
+        let _ = hover_app.emit_to(hover_label.as_str(), "tray-drag", on);
+    });
+    let dropped: filedrop::Dropped = std::sync::Arc::new(move |paths| store_tray(&drop_app, tray::add(&tray::load(&tray::tray_path()), &paths)));
+    let _ = app.run_on_main_thread(move || filedrop::cover(raw, hover, dropped));
+}
+
 fn store_tray(app: &AppHandle, list: Vec<String>) {
     tray::save(&tray::tray_path(), &list);
     app.state::<State>().snapshot.lock().unwrap().tray = list.len();
@@ -938,6 +950,7 @@ fn start_placement(app: &AppHandle) {
                     continue;
                 };
                 let raw = hwnd.0 as isize;
+                cover_bar(&app, &label, raw);
                 let read = start_button.as_ref().and_then(|b| b.left(taskbar.hwnd));
                 if let Some(left) = placement::keep_last_good(start_left.get(&taskbar.hwnd).copied(), read) {
                     start_left.insert(taskbar.hwnd, left);

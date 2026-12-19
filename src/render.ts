@@ -497,7 +497,7 @@ export function renderSystem(root: HTMLElement, stats: SystemStats, compact = fa
   }
 }
 
-const dropOrder = ["#orca-done", "#media-title", "#net", "#obs", "#tray", "#online-word", "#gpu-meter", "#orca-working", "#media", "#ram-meter", "#cpu-meter", "#mic"];
+export const dropOrder = ["#orca-done", "#media-title", "#net", "#obs", "#online-word", "#gpu-meter", "#orca-working", "#media", "#ram-meter", "#cpu-meter", "#tray", "#mic"];
 
 function lastVisiblePart(el: HTMLElement): boolean {
   const pill = el.closest("#orca-pill");
