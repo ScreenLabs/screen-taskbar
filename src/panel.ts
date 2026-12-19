@@ -400,42 +400,97 @@ function miniBar(current: Config): HTMLElement {
 
 let suppressClickUntil = 0;
 
+const SETTLE_MS = 180;
+const SETTLE_EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+
+function slideSiblings(bar: HTMLElement, mutate: () => void) {
+  const items = Array.from(bar.children) as HTMLElement[];
+  const before = new Map(items.map((item) => [item, item.getBoundingClientRect()]));
+  mutate();
+  for (const item of items) {
+    const old = before.get(item)!;
+    const now = item.getBoundingClientRect();
+    const dx = old.left - now.left;
+    const dy = old.top - now.top;
+    if (!dx && !dy) continue;
+    item.style.transition = "none";
+    item.style.transform = `translate(${dx}px, ${dy}px)`;
+    requestAnimationFrame(() => {
+      item.style.transition = `transform ${SETTLE_MS}ms ${SETTLE_EASE}`;
+      item.style.transform = "";
+    });
+    window.setTimeout(() => {
+      if (!item.style.transform) item.style.transition = "";
+    }, SETTLE_MS + 40);
+  }
+}
+
+function slotUnder(bar: HTMLElement, chip: HTMLElement, x: number, y: number): { target: HTMLElement; after: boolean } | null {
+  const origin = bar.getBoundingClientRect();
+  const px = x - origin.left - bar.clientLeft;
+  const py = y - origin.top - bar.clientTop;
+  for (const other of Array.from(bar.children) as HTMLElement[]) {
+    if (other === chip) continue;
+    const inRow = py >= other.offsetTop - 3 && py <= other.offsetTop + other.offsetHeight + 3;
+    if (inRow && px >= other.offsetLeft && px <= other.offsetLeft + other.offsetWidth)
+      return { target: other, after: px >= other.offsetLeft + other.offsetWidth / 2 };
+  }
+  return null;
+}
+
 function startDrag(event: PointerEvent, bar: HTMLElement, chip: HTMLElement, current: Config) {
   if (event.button !== 0) return;
   event.preventDefault();
   const startX = event.clientX;
   const startY = event.clientY;
-  let dragging = false;
+  const grab = chip.getBoundingClientRect();
+  const offsetX = startX - grab.left;
+  const offsetY = startY - grab.top;
+  let ghost: HTMLElement | null = null;
+  const place = (x: number, y: number) => {
+    if (ghost) ghost.style.translate = `${x - offsetX}px ${y - offsetY}px`;
+  };
   const move = (moveEvent: PointerEvent) => {
-    if (!dragging && Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) < DRAG_THRESHOLD) return;
-    if (!dragging) {
-      dragging = true;
-      chip.classList.add("dragging");
+    if (!ghost) {
+      if (Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) < DRAG_THRESHOLD) return;
+      ghost = chip.cloneNode(true) as HTMLElement;
+      ghost.classList.add("ghost");
+      ghost.style.width = `${grab.width}px`;
+      ghost.style.height = `${grab.height}px`;
+      card.append(ghost);
+      chip.classList.add("placeholder");
       bar.classList.add("sorting");
+      document.body.classList.add("grabbing");
+      requestAnimationFrame(() => ghost?.classList.add("lifted"));
     }
-    const others = Array.from(bar.children).filter((child) => child !== chip) as HTMLElement[];
-    const target = others.find((other) => {
-      const box = other.getBoundingClientRect();
-      return moveEvent.clientY >= box.top - 3 && moveEvent.clientY <= box.bottom + 3 && moveEvent.clientX >= box.left && moveEvent.clientX <= box.right;
-    });
-    if (!target) return;
-    const box = target.getBoundingClientRect();
-    const after = moveEvent.clientX >= box.left + box.width / 2;
-    const anchor = after ? target.nextSibling : target;
-    if (anchor !== chip && chip.nextSibling !== anchor) bar.insertBefore(chip, anchor);
+    place(moveEvent.clientX, moveEvent.clientY);
+    const slot = slotUnder(bar, chip, moveEvent.clientX, moveEvent.clientY);
+    if (!slot) return;
+    const anchor = slot.after ? slot.target.nextSibling : slot.target;
+    if (anchor === chip || chip.nextSibling === anchor) return;
+    slideSiblings(bar, () => bar.insertBefore(chip, anchor));
   };
   const end = () => {
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", end);
     window.removeEventListener("pointercancel", end);
-    if (!dragging) return;
+    if (!ghost) return;
+    const flying = ghost;
     suppressClickUntil = performance.now() + 300;
-    chip.classList.remove("dragging");
-    bar.classList.remove("sorting");
-    const order = Array.from(bar.children).map((child) => (child as HTMLElement).dataset.widget as Widget);
-    const from = current.order.indexOf(chip.dataset.widget as Widget);
-    const to = order.indexOf(chip.dataset.widget as Widget);
-    if (from !== to) save({ ...current, order: moveItem(current.order, from, to) });
+    document.body.classList.remove("grabbing");
+    const home = chip.getBoundingClientRect();
+    flying.classList.remove("lifted");
+    flying.style.transition = `translate ${SETTLE_MS}ms ${SETTLE_EASE}, scale ${SETTLE_MS}ms ${SETTLE_EASE}, rotate ${SETTLE_MS}ms ${SETTLE_EASE}, box-shadow ${SETTLE_MS}ms ${SETTLE_EASE}`;
+    flying.style.translate = `${home.left}px ${home.top}px`;
+    window.setTimeout(() => {
+      flying.remove();
+      chip.classList.remove("placeholder");
+      bar.classList.remove("sorting");
+      const order = Array.from(bar.children).map((child) => (child as HTMLElement).dataset.widget as Widget);
+      const from = current.order.indexOf(chip.dataset.widget as Widget);
+      const to = order.indexOf(chip.dataset.widget as Widget);
+      if (from !== to) save({ ...current, order: moveItem(current.order, from, to) });
+    }, SETTLE_MS);
   };
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", end);

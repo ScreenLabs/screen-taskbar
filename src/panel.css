@@ -451,6 +451,7 @@ h4:not(:first-child) {
 }
 
 .mini-bar {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
@@ -506,16 +507,47 @@ h4:not(:first-child) {
   opacity: 0.75;
 }
 
-.bar-chip.dragging {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
-  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
-  cursor: grabbing;
+.bar-chip.placeholder {
+  border: 1px dashed color-mix(in srgb, var(--accent) 70%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
   opacity: 1;
 }
 
-.mini-bar.sorting .bar-chip:not(.dragging) {
-  transition: none;
+.bar-chip.placeholder > * {
+  visibility: hidden;
+}
+
+.bar-chip.placeholder {
+  color: transparent;
+}
+
+.mini-bar.sorting .bar-chip:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.bar-chip.ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 10;
+  margin: 0;
+  pointer-events: none;
+  opacity: 1;
+  background: var(--raised);
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  transition: scale 140ms cubic-bezier(0.2, 0.8, 0.2, 1), rotate 140ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.bar-chip.ghost.lifted {
+  scale: 1.08;
+  rotate: -2deg;
+  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+body.grabbing,
+body.grabbing * {
+  cursor: grabbing !important;
 }
 
 .set-help {
