@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.4
+
+- Mexer nas cores do **Vibrance** não muda mais a cor do Windows. Com o jogo na tela, a cor muda nele na hora. Sem o jogo, o valor só fica salvo.
+
 ## 0.9.3
 
 - A barra volta sozinha mesmo quando o programa que abriu o Taskbar fecha e leva ele junto.
