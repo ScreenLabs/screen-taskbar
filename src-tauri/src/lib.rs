@@ -161,7 +161,8 @@ fn hide_panel_window(app: &AppHandle) {
         closed
     };
     if let Some(panel) = app.get_webview_window("panel") {
-        let _ = panel.destroy();
+        let _ = panel.hide();
+        let _ = app.emit_to("panel", "panel-hidden", ());
     }
     if closed == Some(PanelKind::Orca) {
         let config = app.state::<Config>().inner().clone();
@@ -178,6 +179,7 @@ async fn media_control(action: media::MediaAction) -> bool {
 }
 
 const UPDATE_TICK: Duration = Duration::from_secs(60);
+const PANEL_WARMUP: Duration = Duration::from_secs(2);
 
 fn offer_update(app: &AppHandle, update: tauri_plugin_updater::Update) -> String {
     let version = update.version.clone();
@@ -1086,6 +1088,13 @@ pub fn run() {
             vibrance::start(app.handle());
             start_updater(app.handle());
             start_placement(app.handle());
+            let ready = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(PANEL_WARMUP).await;
+                if ready.get_webview_window("panel").is_none() {
+                    panel_window(&ready);
+                }
+            });
             Ok(())
         })
         .build(tauri::generate_context!())

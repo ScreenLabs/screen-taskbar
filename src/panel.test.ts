@@ -178,4 +178,22 @@ describe("settings panel", () => {
     document.querySelector<HTMLButtonElement>("#settings-view .parts-editor .switch[aria-label='RAM em porcentagem']")!.click();
     expect(lastConfig().parts["ram.percent"]).toBe(true);
   });
+
+  it("opens the settings fresh after the panel was hidden", async () => {
+    chipOf("system").click();
+    await vi.waitFor(() => expect(chipOf("system").getAttribute("aria-current")).toBe("true"));
+    tauri.handlers.get("panel-hidden")!({ payload: null });
+    tauri.handlers.get("panel-kind")!({ payload: "settings" });
+    await vi.waitFor(() => expect(chipOf("system")).toBeTruthy());
+    expect(document.querySelector("#settings-view .bar-chip[aria-current]")).toBeNull();
+  });
+
+  it("reports its height right away while the window is still hidden", () => {
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    tauri.handlers.get("panel-hidden")!({ payload: null });
+    tauri.calls.length = 0;
+    tauri.handlers.get("panel-kind")!({ payload: "settings" });
+    expect(tauri.calls.some(([command]) => command === "panel_height")).toBe(true);
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+  });
 });

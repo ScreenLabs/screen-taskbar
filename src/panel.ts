@@ -97,7 +97,9 @@ function setText(node: Element, text: string) {
 }
 
 function reportHeight() {
-  requestAnimationFrame(() => invoke("panel_height", { height: card.scrollHeight + card.offsetHeight - card.clientHeight }));
+  const send = () => invoke("panel_height", { height: card.scrollHeight + card.offsetHeight - card.clientHeight });
+  if (document.visibilityState === "hidden") send();
+  else requestAnimationFrame(send);
 }
 
 function closePanel() {
@@ -875,6 +877,10 @@ async function start() {
     if (kind === "system") renderSystem(event.payload);
   });
   await listen<PanelKind>("panel-kind", (event) => show(event.payload));
+  await listen("panel-hidden", () => {
+    kind = null;
+    selected = null;
+  });
   applyAccent(document.documentElement, snapshot.settings.accent);
   await listen<Config>("config", (event) => {
     config = event.payload;
