@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.3
+
+- A barra volta sozinha mesmo quando o programa que abriu o Taskbar fecha e leva ele junto.
+
 ## 0.9.2
 
 - As Configurações, os Chats e os outros painéis **abrem na hora**. Antes cada clique montava a janela do zero e demorava.
