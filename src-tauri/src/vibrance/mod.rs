@@ -38,7 +38,6 @@ pub struct Status {
 struct Preview {
     exe: String,
     color: Color,
-    monitor: String,
 }
 
 enum Order {
@@ -85,12 +84,10 @@ impl Watcher {
         if !front.own {
             self.preview = None;
         }
-        match (&self.playing, &self.preview) {
-            (Some(playing), Some(preview)) if playing.exe == preview.exe => Some((playing.monitor.clone(), preview.color)),
-            (_, Some(preview)) => Some((preview.monitor.clone(), preview.color)),
-            (Some(playing), None) => settings.find(&playing.exe).map(|game| (playing.monitor.clone(), game.color)),
-            (None, None) => None,
-        }
+        let playing = self.playing.as_ref()?;
+        let dragged = self.preview.as_ref().filter(|preview| preview.exe == playing.exe).map(|preview| preview.color);
+        let color = dragged.or_else(|| settings.find(&playing.exe).map(|game| game.color))?;
+        Some((playing.monitor.clone(), color))
     }
 }
 
@@ -276,10 +273,8 @@ pub fn vibrance_change(app: AppHandle, window: WebviewWindow, change: Change) ->
 }
 
 #[tauri::command]
-pub fn vibrance_preview(app: AppHandle, window: WebviewWindow, exe: String, color: Color) {
-    if let Some(monitor) = screen::monitor_of(raw(&window)) {
-        control(&app).send(Order::Preview(Preview { exe, color: color.clamped(), monitor }));
-    }
+pub fn vibrance_preview(app: AppHandle, exe: String, color: Color) {
+    control(&app).send(Order::Preview(Preview { exe, color: color.clamped() }));
 }
 
 #[derive(Serialize)]
@@ -391,19 +386,20 @@ mod tests {
     }
 
     #[test]
-    fn dragging_shows_the_color_before_saving() {
+    fn dragging_only_changes_the_screen_of_its_own_game() {
         let mut watcher = Watcher::default();
         let dragged = Color { vibrance: 10, ..GAME };
-        let preview = |exe: &str| Some(Preview { exe: exe.into(), color: dragged, monitor: "PANEL".into() });
+        let preview = |exe: &str| Some(Preview { exe: exe.into(), color: dragged });
         watcher.preview = preview("Game.exe");
-        assert_eq!(follow(&mut watcher, &panel()), Some(("PANEL".into(), dragged)));
-        assert_eq!(follow(&mut watcher, &game(1, "chrome.exe")), None);
-        assert_eq!(watcher.preview, None);
+        assert_eq!(follow(&mut watcher, &panel()), None);
         follow(&mut watcher, &game(2, "game.exe"));
+        assert_eq!(watcher.preview, None);
         watcher.preview = preview("Game.exe");
         assert_eq!(follow(&mut watcher, &panel()), Some(("M2".into(), dragged)));
         watcher.preview = preview("javaw.exe");
-        assert_eq!(follow(&mut watcher, &panel()), Some(("PANEL".into(), dragged)));
+        assert_eq!(follow(&mut watcher, &panel()), Some(("M2".into(), GAME)));
+        watcher.preview = preview("Game.exe");
+        assert_eq!(watcher.follow(&panel(), &settings(), |_| None, |_| false), None);
     }
 
     #[test]
