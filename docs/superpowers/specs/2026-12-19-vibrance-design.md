@@ -31,6 +31,8 @@ same thing inside Taskbar, close to that app's screens, in Taskbar's dark look.
   foreground window changes.
 - Taskbar's own windows, the Windows taskbar and menus keep the game's colors, so a profile can be
   tuned with the game behind the panel. Minimizing or closing the game ends that.
+- Moving a slider only changes the screen while that same game is on it. With no game on screen the new
+  value is saved and nothing else: the Windows desktop never changes color.
 
 ### Colors
 
