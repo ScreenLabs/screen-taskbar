@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.2
+
+- As Configurações, os Chats e os outros painéis **abrem na hora**. Antes cada clique montava a janela do zero e demorava.
+
 ## 0.9.1
 
 - O Taskbar anota quando abre e quando fecha, até pelo Sair. Se a barra sumir de novo, dá pra saber o motivo.
