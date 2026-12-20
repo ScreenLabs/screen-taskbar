@@ -9,6 +9,7 @@ pub const MIN_LIFE: Duration = Duration::from_secs(20);
 const LOG_LIMIT: u64 = 256 * 1024;
 const REOPEN_DELAY: Duration = Duration::from_secs(3);
 pub const GUARD_ARG: &str = "--guard";
+const BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
 
 pub fn should_reopen(lived: Duration, quit_asked: bool) -> bool {
     !quit_asked && lived >= MIN_LIFE
@@ -89,9 +90,16 @@ pub fn watch_panics() {
     }));
 }
 
+pub fn spawn_detached(mut command: std::process::Command) -> std::io::Result<std::process::Child> {
+    use std::os::windows::process::CommandExt;
+    command.creation_flags(BREAKAWAY_FROM_JOB).spawn().or_else(|_| command.creation_flags(0).spawn())
+}
+
 pub fn spawn() {
     if let Ok(exe) = std::env::current_exe() {
-        let _ = std::process::Command::new(exe).arg(GUARD_ARG).arg(std::process::id().to_string()).spawn();
+        let mut command = std::process::Command::new(exe);
+        command.arg(GUARD_ARG).arg(std::process::id().to_string());
+        let _ = spawn_detached(command);
     }
 }
 
@@ -119,7 +127,7 @@ pub fn run(pid: u32) {
     }
     std::thread::sleep(REOPEN_DELAY);
     if let Ok(exe) = std::env::current_exe() {
-        let _ = std::process::Command::new(exe).spawn();
+        let _ = spawn_detached(std::process::Command::new(exe));
     }
 }
 
@@ -138,6 +146,14 @@ mod tests {
     fn every_exit_is_written_even_a_quit() {
         assert_eq!(ended_line(1, Duration::from_secs(90), true, false), "app ended code=0x00000001 after 90s quit=true reopen=false");
         assert_eq!(ended_line(0, Duration::from_secs(3), false, false), "app ended code=0x00000000 after 3s quit=false reopen=false");
+    }
+
+    #[test]
+    fn a_detached_child_starts_even_when_it_cannot_leave_the_job() {
+        let mut command = std::process::Command::new("cmd");
+        command.args(["/c", "exit", "0"]);
+        let mut child = spawn_detached(command).unwrap();
+        assert!(child.wait().unwrap().success());
     }
 
     #[test]
